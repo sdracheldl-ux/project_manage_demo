@@ -141,6 +141,7 @@ const breadcrumbMap = {
   '/intelligence/reports': ['产业情报', '产业研报'],
   '/intelligence/reports/edit': ['产业情报', '产业研报', '研报编辑'],
   '/intelligence/enterprise/detail': ['产业情报', '企业线索洞察', '企业详情'],
+  '/intelligence/enterprise/org': ['产业情报', '热点榜单', '机构投资画像'],
   '/system/account': ['系统管理', '账号管理'],
   '/system/role': ['系统管理', '角色管理'],
   '/system/log': ['系统管理', '日志管理'],
@@ -221,6 +222,7 @@ export default function MainLayout() {
     if (path.startsWith('/project/zaitan/detail')) return '/project/zaitan/detail'
     if (path.startsWith('/overseas/weekly/edit')) return '/overseas/weekly/edit'
     if (path.startsWith('/intelligence/enterprise/detail')) return '/intelligence/enterprise/detail'
+    if (path.startsWith('/intelligence/enterprise/org')) return '/intelligence/enterprise/org'
     if (path.startsWith('/intelligence/reports/edit')) return '/intelligence/reports/edit'
     return path
   }

@@ -26,6 +26,8 @@ export default function GenericProjectList({
   onImport,        // 自定义导入按钮点击回调（不传则显示demo提示）
   onAdd,
   addExtraButtons, // 工具栏左侧额外按钮
+  batchActions,    // 批量操作按钮 [{ key, label, icon, danger?, onClick(selectedRows, clearSelected) }]（配合行勾选使用）
+  getRowSelectable, // (record) => boolean；返回 false 的行复选框禁用（不可勾选，全选时自动跳过）
   topFilters,      // 主筛选行附加筛选项（渲染在日期选择之后，格式同 filters）
   statsSlot,       // 统计区插槽（渲染在筛选栏与列表之间）
   headerSlot,      // 页面顶部插槽（渲染在筛选栏之前，用于详情页头部卡片）
@@ -337,6 +339,17 @@ export default function GenericProjectList({
           <Space size={8}>
             {canAdd && <Button type="primary" icon={<PlusOutlined />} onClick={() => onAdd ? onAdd() : message.info('新增项目（demo示意）')}>{addButtonText || '新增项目'}</Button>}
             {canImport && <Button icon={<ImportOutlined />} onClick={() => onImport ? onImport() : message.info('导入功能（demo示意）')}>导入</Button>}
+            {(batchActions || []).map((b) => (
+              <Button
+                key={b.key}
+                danger={b.danger}
+                icon={b.icon}
+                disabled={selectedRowKeys.length === 0}
+                onClick={() => b.onClick?.(data.filter(r => selectedRowKeys.includes(r.key)), () => setSelectedRowKeys([]))}
+              >
+                {b.label}
+              </Button>
+            ))}
             <Tooltip title="搜索"><Button type="text" icon={<SearchOutlined />} /></Tooltip>
             <Tooltip title="刷新"><Button type="text" icon={<ReloadOutlined />} onClick={() => window.location.reload()} /></Tooltip>
             <Popover content={columnPopoverContent} title={null} trigger="click"
@@ -353,7 +366,12 @@ export default function GenericProjectList({
           scroll={{ x: scrollX }}
           sticky={{ offsetHeader: 0 }}
           size="middle"
-          rowSelection={{ selectedRowKeys, onChange: setSelectedRowKeys, columnWidth: 40 }}
+          rowSelection={{
+            selectedRowKeys,
+            onChange: setSelectedRowKeys,
+            columnWidth: 40,
+            ...(getRowSelectable ? { getCheckboxProps: (record) => ({ disabled: !getRowSelectable(record) }) } : {}),
+          }}
           pagination={{
             ...pagination, total: filteredData.length,
             showSizeChanger: true, showQuickJumper: true,

@@ -3,17 +3,15 @@ import { useNavigate } from 'react-router-dom'
 import { Row, Col, Select, Input, Segmented, Table, Tag, Empty } from 'antd'
 import { FireOutlined } from '@ant-design/icons'
 import { sectionTitleStyle } from '../../../constants/uiStyles'
-import { enterpriseList } from '../../../mock/enterpriseData'
 import { INVEST_EVENTS, INVEST_ROUNDS, INVEST_META } from '../../../mock/investEventData'
+import { KNOWN_COMPANIES, formatAmount, formatSum, byAmountDesc, roundTagColor } from '../investShared'
 
 /**
  * 投融资热点区块（位于产业热门资讯下方）
  * 数据来源：外采「创投市场-投融资事件」（5.3），仅做事件级聚合，无额外指标开发
  * 结构：筛选工具行 → 统计条 → 热门融资事件 TOP10 | 活跃投资机构 TOP10 → 融资事件分页列表
+ * 交互：机构名可点击 → 跳转「机构投资画像」页（查看该机构投资的全部公司）
  */
-
-// 在库企业（可跳转企业线索洞察详情）
-const KNOWN_COMPANIES = new Set(enterpriseList.map((e) => e.name))
 
 const PERIOD_OPTIONS = [
   { value: '1m', label: '近1月' },
@@ -26,40 +24,6 @@ const PERIOD_OPTIONS = [
 function monthIndex(dateStr) {
   const [y, m] = dateStr.split('-').map(Number)
   return y * 12 + m
-}
-
-/** 详细金额（万元）格式化：≥1亿显示 X.X亿，否则 X万；非人民币追加币种 */
-function formatAmount(evt) {
-  if (evt.amountExact == null) return evt.amountText || '未披露'
-  const v = evt.amountExact
-  const text = v >= 10000 ? `${(v / 10000).toFixed(1).replace(/\.0$/, '')}亿` : `${v.toLocaleString()}万`
-  return evt.currency === '人民币' ? text : `${text}（${evt.currency}）`
-}
-
-/** 人民币万元合计 → 亿/万 展示 */
-function formatSum(wan) {
-  if (wan >= 10000) return `${(wan / 10000).toFixed(1)}亿`
-  return `${Math.round(wan).toLocaleString()}万`
-}
-
-/** 金额排序：有精确金额的按金额降序在前，未披露的按日期降序排后 */
-function byAmountDesc(a, b) {
-  if (a.amountExact != null && b.amountExact != null) return b.amountExact - a.amountExact
-  if (a.amountExact != null) return -1
-  if (b.amountExact != null) return 1
-  return b.date.localeCompare(a.date)
-}
-
-const roundTagColor = {
-  天使轮: 'green',
-  'Pre-A轮': 'cyan',
-  A轮: 'blue',
-  'A+轮': 'geekblue',
-  B轮: 'purple',
-  'B+轮': 'purple',
-  C轮: 'magenta',
-  战略投资: 'orange',
-  'Pre-IPO': 'gold',
 }
 
 export default function InvestHotSection() {
@@ -101,15 +65,15 @@ export default function InvestHotSection() {
     return sorted.slice(0, 10)
   }, [filtered, topSort])
 
-  // 活跃投资机构 TOP10（出手次数 + 参与披露金额 + 代表案例）
+  // 活跃投资机构 TOP10（按投资机构ID 聚合：出手次数 + 参与披露金额 + 最近出手）
   const topOrgs = useMemo(() => {
     const map = new Map()
     filtered.forEach((e) => {
       e.investors.forEach((org) => {
-        if (!map.has(org.name)) {
-          map.set(org.name, { name: org.name, count: 0, amount: 0, latest: e })
+        if (!map.has(org.id)) {
+          map.set(org.id, { id: org.id, name: org.name, count: 0, amount: 0, latest: e })
         }
-        const item = map.get(org.name)
+        const item = map.get(org.id)
         item.count += 1
         if (e.amountExact != null && e.currency === '人民币') item.amount += e.amountExact
         if (e.date > item.latest.date) item.latest = e
@@ -173,12 +137,17 @@ export default function InvestHotSection() {
       key: 'investors',
       render: (_, evt) => {
         if (!evt.investors.length) return '-'
-        const names = evt.investors.map((i) => i.name)
-        const extra = names.length - 2
+        const shown = evt.investors.slice(0, 2)
+        const extra = evt.investors.length - 2
         return (
           <span>
-            {names.slice(0, 2).join('、')}
-            {extra > 0 && <span style={{ color: '#8c8c8c' }}> 等{names.length}家</span>}
+            {shown.map((i, idx) => (
+              <span key={i.id}>
+                {idx > 0 && '、'}
+                <a onClick={() => navigate(`/intelligence/enterprise/org/${encodeURIComponent(i.id)}`)}>{i.name}</a>
+              </span>
+            ))}
+            {extra > 0 && <span style={{ color: '#8c8c8c' }}> 等{evt.investors.length}家</span>}
           </span>
         )
       },
@@ -291,9 +260,15 @@ export default function InvestHotSection() {
               />
             </div>
             {topOrgs.map((o, i) => (
-              <div className="inv-org-row" key={o.name}>
+              <div className="inv-org-row" key={o.id}>
                 <span className={`hot-rank-no${i < 3 ? ` top${i + 1}` : ''}`}>{i + 1}</span>
-                <span className="inv-org-name" title={o.name}>{o.name}</span>
+                <a
+                  className="inv-org-name"
+                  title={`${o.name}（查看投资的公司）`}
+                  onClick={() => navigate(`/intelligence/enterprise/org/${encodeURIComponent(o.id)}`)}
+                >
+                  {o.name}
+                </a>
                 <span className="inv-org-count">出手 {o.count} 次</span>
                 <span className="inv-org-amount">{o.amount > 0 ? `参与 ¥${formatSum(o.amount)}` : ''}</span>
               </div>
@@ -327,7 +302,12 @@ export default function InvestHotSection() {
                   <Col span={12}><span className="inv-expand-label">股权占比：</span>{e.equityRatio}</Col>
                   <Col span={24}>
                     <span className="inv-expand-label">投资机构：</span>
-                    {e.investors.map((i) => i.name).join('、') || '-'}
+                    {e.investors.map((i, idx) => (
+                      <span key={i.id}>
+                        {idx > 0 && '、'}
+                        <a onClick={() => navigate(`/intelligence/enterprise/org/${encodeURIComponent(i.id)}`)}>{i.name}</a>
+                      </span>
+                    )) || '-'}
                   </Col>
                   <Col span={24}><span className="inv-expand-label">事件ID：</span>{e.eventId}</Col>
                 </Row>

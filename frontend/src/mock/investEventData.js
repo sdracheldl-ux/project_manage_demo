@@ -7,7 +7,8 @@
  * round=轮次名称  amountExact=投资的详细金额（万元；null=未披露精确值）
  * amountText=投资的近似金额名称  currency=币种名称
  * valuationText=模糊估值名称  valuationDetail=估值明细  equityRatio=股权占比
- * investors=投资机构json  region=地区（地区id 同步主表的口径展示）
+ * investors=投资机构json（investors[].id=投资机构ID，对应「创投市场-投融资事件-关联投资机构」表，全库唯一，机构画像页按此聚合）
+ * region=地区（地区id 同步主表的口径展示）
  */
 
 export const INVEST_META = {
@@ -36,7 +37,7 @@ export const INVEST_EVENTS = [
     valuationDetail: '投后估值约1650亿元人民币',
     equityRatio: '8.5%',
     investors: [
-      { id: 'ORG-01', name: '国家集成电路产业投资基金三期' },
+      { id: 'ORG-14', name: '国家集成电路产业投资基金三期' },
       { id: 'ORG-08', name: '湖北省科投' },
     ],
     region: '湖北-武汉-东湖高新区',

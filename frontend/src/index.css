@@ -1374,11 +1374,14 @@ body {
 .inv-org-name {
   flex: 1;
   min-width: 0;
-  color: #333;
+  color: #1677ff;
   font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.inv-org-name:hover {
+  color: #4096ff;
 }
 .inv-org-count {
   flex-shrink: 0;

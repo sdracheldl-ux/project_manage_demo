@@ -1,16 +1,15 @@
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Table, Tag, Drawer, Empty, Select, Button, Tabs } from 'antd'
+import { Tag, Drawer, Select, Button } from 'antd'
 import { EyeOutlined, EditOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import {
   getCurrentWeekInfo, getWeekInfo, getAllWeeklyReports, buildWeeklyTitle,
   summarize, WEEKLY_UNITS,
 } from '../utils/weeklyReportStore'
-import { COLORS, sectionTitleStyle } from '../constants/uiStyles'
+import { sectionTitleStyle } from '../constants/uiStyles'
 
 const muted = '#bfbfbf'
-const actionLinkStyle = { color: COLORS.primary, cursor: 'pointer', fontSize: 14, display: 'inline-flex', alignItems: 'center', gap: 4 }
 
 /** 生成周切换下拉选项（当前周往前 12 周，倒序） */
 function buildWeekOptions() {
@@ -20,7 +19,7 @@ function buildWeekOptions() {
   })
 }
 
-/** 驻外周报列表页：周切换 + 双 Tab（汇报统计卡片 / 周报列表） */
+/** 驻外周报页：周切换 + 汇报统计卡片（仅 3 个驻外小组，卡片视图即全量） */
 export default function WeeklyReport() {
   const navigate = useNavigate()
   const currentWeek = getCurrentWeekInfo()
@@ -40,46 +39,7 @@ export default function WeeklyReport() {
   const unsubmitted = WEEKLY_UNITS.length - submitted
   const weekIdx = weekOptions.findIndex((w) => w.value === weekKey)
 
-  const columns = [
-    { title: '序号', width: 55, align: 'center', render: (_, __, idx) => idx + 1 },
-    {
-      title: '期号', key: 'issue', width: 140, align: 'center',
-      render: (_, r) => <span>{r.year}年第{r.issueNo}期</span>,
-    },
-    { title: '汇报单位', dataIndex: 'unitName', width: 170, align: 'center' },
-    {
-      title: '本周重点工作摘要', key: 'thisSummary', ellipsis: true,
-      render: (_, r) => summarize(r.thisWeekWork) || <span style={{ color: muted }}>-</span>,
-    },
-    {
-      title: '下周主要工作摘要', key: 'nextSummary', ellipsis: true,
-      render: (_, r) => summarize(r.nextWeekWork) || <span style={{ color: muted }}>-</span>,
-    },
-    {
-      title: '最近保存时间', dataIndex: 'savedAt', width: 150, align: 'center',
-      render: (v) => dayjs(v).format('YYYY-MM-DD HH:mm'),
-    },
-    {
-      title: '操作', width: 140, align: 'center', className: 'action-col-cell',
-      render: (_, r) => (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          <span style={actionLinkStyle} onClick={() => setViewRecord(r)}>
-            <EyeOutlined /> 查看
-          </span>
-          {isCurrentWeek && (
-            <>
-              <span style={{ color: '#d9d9d9' }}>|</span>
-              <span style={actionLinkStyle} onClick={() => navigate(`/overseas/weekly/edit/${r.id}`)}>
-                <EditOutlined /> 编辑
-              </span>
-            </>
-          )}
-        </span>
-      ),
-    },
-  ]
-
-  /** 汇报统计卡片（Tab1）：每单位一张卡，标记所选周是否提交 */
+  /** 汇报统计卡片：每单位一张卡，标记所选周是否提交 */
   const cardsTab = (
     <div className="zw-unit-card-grid">
       {WEEKLY_UNITS.map((unit) => {
@@ -99,20 +59,31 @@ export default function WeeklyReport() {
                 <div className="zw-unit-card-summary">
                   {summarize(record.thisWeekWork) || <span style={{ color: '#bfbfbf' }}>（无内容）</span>}
                 </div>
-                {/* 底部：期号/保存时间 + 查看按钮 */}
+                {/* 底部：期号/保存时间 + 查看/编辑按钮（历史周报也可编辑） */}
                 <div className="zw-unit-card-foot">
                   <span className="zw-unit-card-meta">
                     {record.year}年第{record.issueNo}期 · {dayjs(record.savedAt).format('MM-DD HH:mm')}
                   </span>
-                  <Button
-                    type="link"
-                    size="small"
-                    icon={<EyeOutlined />}
-                    className="zw-unit-card-view"
-                    onClick={() => setViewRecord(record)}
-                  >
-                    查看
-                  </Button>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <Button
+                      type="link"
+                      size="small"
+                      icon={<EditOutlined />}
+                      className="zw-unit-card-view"
+                      onClick={() => navigate(`/overseas/weekly/edit/${record.id}`)}
+                    >
+                      编辑
+                    </Button>
+                    <Button
+                      type="link"
+                      size="small"
+                      icon={<EyeOutlined />}
+                      className="zw-unit-card-view"
+                      onClick={() => setViewRecord(record)}
+                    >
+                      查看
+                    </Button>
+                  </span>
                 </div>
               </>
             ) : (
@@ -124,21 +95,6 @@ export default function WeeklyReport() {
         )
       })}
     </div>
-  )
-
-  /** 周报列表（Tab2） */
-  const listTab = (
-    <Table
-        rowKey="id"
-        columns={columns}
-        dataSource={weekRecords}
-        pagination={false}
-        // scroll.x='100%'：强制内层表格铺满容器（列少无需横向滚动，剩余宽度由两个摘要列吸收）
-        scroll={{ x: '100%' }}
-        tableLayout="fixed"
-        size="middle"
-        locale={{ emptyText: <Empty description={isCurrentWeek ? '本周暂无周报，点击右上角「填写周报」开始填报' : '该周暂无周报'} /> }}
-      />
   )
 
   return (
@@ -174,8 +130,8 @@ export default function WeeklyReport() {
         </div>
       </div>
 
-      {/* ===== 双 Tab：汇报统计 / 周报列表 ===== */}
-      {/* 「填写周报」绝对定位右上角，不占 Tabs 行内空间，保证表格与谋划列表同宽铺满 */}
+      {/* ===== 汇报统计卡片 ===== */}
+      {/* 「填写周报」绝对定位右上角，不占卡片行内空间 */}
       <div className="table-card" style={{ position: 'relative', padding: '8px 16px 16px' }}>
         <Button
           type="primary"
@@ -185,22 +141,10 @@ export default function WeeklyReport() {
         >
           填写周报
         </Button>
-        <Tabs
-          style={{ width: '100%' }}
-          defaultActiveKey="cards"
-          items={[
-            {
-              key: 'cards',
-              label: <span style={{ fontSize: 15 }}>汇报统计{isCurrentWeek && unsubmitted > 0 && <span className="zw-tab-badge">{unsubmitted}</span>}</span>,
-              children: cardsTab,
-            },
-            {
-              key: 'list',
-              label: <span style={{ fontSize: 15 }}>周报列表</span>,
-              children: listTab,
-            },
-          ]}
-        />
+        <div style={{ fontSize: 15, fontWeight: 600, color: '#262626', padding: '10px 0 12px' }}>
+          汇报统计{isCurrentWeek && unsubmitted > 0 && <span className="zw-tab-badge">{unsubmitted}</span>}
+        </div>
+        {cardsTab}
       </div>
 
       {/* 周报查看抽屉（只读） */}

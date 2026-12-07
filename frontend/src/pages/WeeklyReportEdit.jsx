@@ -26,15 +26,6 @@ export default function WeeklyReportEdit() {
   const [thisWeekWork, setThisWeekWork] = useState(record?.thisWeekWork || '')
   const [nextWeekWork, setNextWeekWork] = useState(record?.nextWeekWork || '')
 
-  // 仅当周周报可编辑：历史周报直接进入时提示并跳回列表
-  useEffect(() => {
-    if (record && record.weekKey !== currentWeek.weekKey) {
-      message.warning('仅当周周报可编辑，历史周报仅可查看')
-      navigate('/overseas/weekly', { replace: true })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id])
-
   // 新增时若同单位当周已有周报，本次保存直接覆盖该记录（沿用原 id 与期号）
   const existingRecord = isEdit
     ? null
@@ -42,7 +33,13 @@ export default function WeeklyReportEdit() {
 
   // 期号：编辑用原期号；覆盖沿用已存期号；全新记录按单位当年最大期号 +1
   const issueNo = record?.issueNo ?? existingRecord?.issueNo ?? getNextIssueNo(unitName, currentWeek.year)
-  const titlePreview = buildWeeklyTitle({ unitName, year: currentWeek.year, issueNo, rangeLabel: currentWeek.rangeLabel })
+  // 标题预览：编辑历史周报沿用原周区间，新增用当前周
+  const titlePreview = buildWeeklyTitle({
+    unitName,
+    year: record?.year ?? currentWeek.year,
+    issueNo,
+    rangeLabel: record?.rangeLabel ?? currentWeek.rangeLabel,
+  })
 
   const handleSave = () => {
     // 「本周重点工作」「下周主要工作」均为必填，为空时逐项拦截
@@ -56,13 +53,14 @@ export default function WeeklyReportEdit() {
     }
     upsertWeeklyReport({
       id: record?.id || existingRecord?.id || `wr-${Date.now()}`,
-      ...currentWeek,
+      // 编辑/覆盖沿用原记录的周信息（weekKey/year/rangeLabel），避免历史周报被挪到当前周；新增用当前周
+      ...(record || existingRecord || currentWeek),
       unitName,
       issueNo,
       thisWeekWork,
       nextWeekWork,
     })
-    message.success(existingRecord && !isEdit ? '本周已有周报，本次保存已覆盖原内容' : '周报已保存，本周内可随时修改')
+    message.success(existingRecord && !isEdit ? '本周已有周报，本次保存已覆盖原内容' : '周报已保存')
     navigate('/overseas/weekly')
   }
 

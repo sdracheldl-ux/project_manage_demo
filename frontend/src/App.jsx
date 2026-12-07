@@ -41,6 +41,7 @@ import EnterpriseDetail from './pages/enterprise/EnterpriseDetail'
 import EnterpriseResult from './pages/enterprise/EnterpriseResult'
 import EnterpriseFavorites from './pages/enterprise/EnterpriseFavorites'
 import IndustryRankings from './pages/enterprise/IndustryRankings'
+import OrgInvestDetail from './pages/enterprise/OrgInvestDetail'
 import ReportEditor from './pages/enterprise/ReportEditor'
 
 function App() {
@@ -87,6 +88,7 @@ function App() {
         <Route path="intelligence/reports" element={<Navigate to="/intelligence/reports/edit" replace />} />
         <Route path="intelligence/reports/edit/:id?" element={<ReportEditor />} />
         <Route path="intelligence/enterprise/detail/:name" element={<EnterpriseDetail />} />
+        <Route path="intelligence/enterprise/org/:orgId" element={<OrgInvestDetail />} />
         <Route path="system/account" element={<Account />} />
         <Route path="system/role" element={<Role />} />
         <Route path="system/log" element={<Log />} />

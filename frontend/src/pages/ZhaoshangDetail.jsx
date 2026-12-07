@@ -327,6 +327,56 @@ export default function ZhaoshangDetail() {
     }
   }
 
+  // ===== 批量分派（行勾选仅待分派线索可选；已分派/无效线索复选框禁用）=====
+  const [batchDistributeVisible, setBatchDistributeVisible] = useState(false)
+  const [batchDistributeTargets, setBatchDistributeTargets] = useState([])
+  const [batchDistributeForm] = Form.useForm()
+  const batchClearSelectionRef = useRef(null)
+
+  // 只有待分派线索可勾选（跟进中/无效复选框禁用，全选自动跳过）
+  const getRowSelectable = (record) => record.clueStatus === '待分派'
+
+  const batchActions = [
+    {
+      key: 'batch-distribute',
+      label: '批量分派',
+      icon: <SendOutlined />,
+      onClick: (rows, clearSelected) => {
+        const pending = rows.filter(r => r.clueStatus === '待分派')
+        if (pending.length === 0) {
+          message.warning('请选择待分派状态的线索')
+          return
+        }
+        batchClearSelectionRef.current = clearSelected
+        setBatchDistributeTargets(pending)
+        batchDistributeForm.resetFields()
+        setBatchDistributeVisible(true)
+      },
+    },
+  ]
+
+  const handleBatchDistributeOk = async () => {
+    try {
+      const values = await batchDistributeForm.validateFields()
+      if (batchDistributeTargets.length === 0) return
+      const now = new Date()
+      const pad = (n) => String(n).padStart(2, '0')
+      const time = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+      setClueStateMap(prev => {
+        const cp = { ...prev }
+        batchDistributeTargets.forEach(r => {
+          cp[r.key] = { status: '跟进中', owner: values.lead, time, remark: values.remark || '' }
+        })
+        return cp
+      })
+      message.success(`已批量分派 ${batchDistributeTargets.length} 条线索至 ${values.lead}，线索进入跟进中`)
+      batchClearSelectionRef.current?.()
+      setBatchDistributeVisible(false)
+    } catch (e) {
+      // validation
+    }
+  }
+
   // ===== 撤回（分派人发起，可填备注；跟进中 → 待分派，可再次分派）=====
   const handleWithdrawOk = async () => {
     try {
@@ -636,6 +686,8 @@ export default function ZhaoshangDetail() {
         onAdd={handleAdd}
         topFilters={topFilters}
         hiddenFilters={['acceptStatus', 'auditStatus', 'warnStatus', 'enterpriseNature']}
+        batchActions={batchActions}
+        getRowSelectable={getRowSelectable}
       />
 
       {/* 编辑活动弹窗 */}
@@ -756,6 +808,33 @@ export default function ZhaoshangDetail() {
           </Form.Item>
           <Form.Item label="分派备注" name="remark">
             <TextArea rows={3} placeholder="请输入分派备注（选填）" maxLength={200} showCount />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 批量分派弹窗（仅待分派线索可勾选；统一选择分派对象与备注） */}
+      <Modal
+        title={`批量分派（已选 ${batchDistributeTargets.length} 条待分派线索）`}
+        open={batchDistributeVisible}
+        onOk={handleBatchDistributeOk}
+        onCancel={() => setBatchDistributeVisible(false)}
+        okText="确认分派"
+        cancelText="取消"
+        width={560}
+        destroyOnClose
+      >
+        {batchDistributeTargets.length > 0 && (
+          <div style={{ marginBottom: 16, fontSize: 13, color: '#595959', lineHeight: 1.8, background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 6, padding: '8px 12px' }}>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>本次分派线索：</div>
+            {batchDistributeTargets.map(t => t.projectName).join('、')}
+          </div>
+        )}
+        <Form form={batchDistributeForm} layout="vertical" requiredMark>
+          <Form.Item label="分派对象" name="lead" rules={[{ required: true, message: '请选择分派对象' }]}>
+            <Select placeholder="请选择本组成员、招商小组副局长或园区" options={DISTRIBUTE_TARGET_GROUPS} />
+          </Form.Item>
+          <Form.Item label="分派备注" name="remark">
+            <TextArea rows={3} placeholder="请输入分派备注（选填），将同步至本次批量分派的全部线索" maxLength={200} showCount />
           </Form.Item>
         </Form>
       </Modal>

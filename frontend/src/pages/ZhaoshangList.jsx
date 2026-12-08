@@ -212,7 +212,7 @@ export default function ZhaoshangList() {
     },
     { key: 'enterpriseCount', title: '对接企业数(家)', dataIndex: 'enterpriseCount', width: 130, align: 'center' },
     { key: 'clueCount', title: '线索数', dataIndex: 'clueCount', width: 90, align: 'center' },
-    { key: 'transferredCount', title: '转在谈', dataIndex: 'transferredCount', width: 90, align: 'center' },
+    { key: 'transferredCount', title: '当前在谈', dataIndex: 'transferredCount', width: 90, align: 'center' },
     { key: 'qianyueCount', title: '签约', dataIndex: 'qianyueCount', width: 80, align: 'center' },
     { key: 'luodiCount', title: '落地', dataIndex: 'luodiCount', width: 80, align: 'center' },
     {

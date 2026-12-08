@@ -115,7 +115,7 @@ function teamBarOption(rows) {
         itemStyle: { borderRadius: [3, 3, 0, 0] },
       },
       {
-        name: '转在谈数',
+        name: '累计转在谈数',
         type: 'bar',
         barWidth: 26,
         data: sorted.map((r) => r.converted),
@@ -153,7 +153,7 @@ function activityBarOption(rows) {
         itemStyle: { borderRadius: [3, 3, 0, 0] },
       },
       {
-        name: '转在谈数',
+        name: '累计转在谈数',
         type: 'bar',
         barWidth: 26,
         data: sorted.map((r) => r.converted),
@@ -186,7 +186,7 @@ function funnelOption(funnel) {
         data: [
           { value: funnel.total, name: '新增线索' },
           { value: funnel.valid, name: '有效线索' },
-          { value: funnel.converted, name: '转在谈' },
+          { value: funnel.converted, name: '累计转在谈' },
           { value: funnel.signed, name: '签约' },
           { value: funnel.landed, name: '落地' },
         ],
@@ -325,7 +325,7 @@ export default function DashboardClue() {
 
       {/* ===== 全链路转化漏斗（通栏）：类型筛选仅作用于本卡；左漏斗图 + 右转化率/金额指标 ===== */}
       <Card
-        title={cardTitle('线索转化漏斗', '新增线索→有效线索→转在谈→签约→落地；队列口径 = 统计区间内新增线索（类型Tab过滤），签约/落地为队列内已转化线索；线索类型筛选仅作用于本卡')}
+        title={cardTitle('线索转化漏斗', '新增线索→有效线索→累计转在谈→签约→落地；队列口径 = 统计区间内新增线索（类型Tab过滤），签约/落地为队列内已转化线索；线索类型筛选仅作用于本卡')}
         styles={{ body: { padding: '16px 20px' } }}
         style={{ borderRadius: 8, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}
         extra={(
@@ -370,10 +370,10 @@ export default function DashboardClue() {
           </Col>
           <Col xs={24} lg={10}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, height: '100%' }}>
-              {rateBlock('线索→在谈率', `转在谈 ${funnel.converted} 个 / 新增线索 ${funnel.total} 条`, funnelEmpty ? null : funnel.rates.toZaitan)}
+              {rateBlock('线索→在谈率', `累计转在谈 ${funnel.converted} 个 / 新增线索 ${funnel.total} 条`, funnelEmpty ? null : funnel.rates.toZaitan)}
               {rateBlock('线索→签约率', `签约 ${funnel.signed} 个 / 有效线索 ${funnel.valid} 条`, funnelEmpty ? null : funnel.rates.toQianyue)}
               {rateBlock('线索→落地率', `落地 ${funnel.landed} 个 / 有效线索 ${funnel.valid} 条`, funnelEmpty ? null : funnel.rates.toLuodi)}
-              {amountBlock('线索转在谈投资额合计', '区间内转在谈线索计划投资额合计', funnelEmpty ? null : funnel.convertedAmount)}
+              {amountBlock('线索累计转在谈投资额合计', '区间内累计转在谈线索计划投资额合计', funnelEmpty ? null : funnel.convertedAmount)}
               {amountBlock('线索贡献签约金额', '区间队列内已转签约线索签约金额合计', funnelEmpty ? null : funnel.signedAmount)}
             </div>
           </Col>
@@ -388,13 +388,13 @@ export default function DashboardClue() {
           </Card>
         </Col>
         <Col xs={24} lg={8}>
-          <Card title={cardTitle('驻外小组排名', '区间队列口径（随统计区间变化）；三个驻外招商小组线索数与转在谈数对比')} styles={{ body: { padding: 8 } }} style={{ borderRadius: 8, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
+          <Card title={cardTitle('驻外小组排名', '区间队列口径（随统计区间变化）；三个驻外招商小组线索数与累计转在谈数对比')} styles={{ body: { padding: 8 } }} style={{ borderRadius: 8, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
             <ReactECharts option={teamBarOption(teamRows)} notMerge style={{ height: 260 }} />
             {!teamRows.some((r) => r.count > 0) && <div style={{ textAlign: 'center', color: '#bfbfbf', padding: '24px 0' }}>暂无数据</div>}
           </Card>
         </Col>
         <Col xs={24} lg={8}>
-          <Card title={cardTitle('活动线索 TOP3', '区间队列口径（随统计区间变化）；按活动统计线索条数与转在谈数（活动口径与招商活动管理一致）')} styles={{ body: { padding: 8 } }} style={{ borderRadius: 8, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
+          <Card title={cardTitle('活动线索 TOP3', '区间队列口径（随统计区间变化）；按活动统计线索条数与累计转在谈数（活动口径与招商活动管理一致）')} styles={{ body: { padding: 8 } }} style={{ borderRadius: 8, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
             <ReactECharts option={activityBarOption(activityRows)} notMerge style={{ height: 260 }} />
             {!activityRows.length && <div style={{ textAlign: 'center', color: '#bfbfbf', padding: '24px 0' }}>暂无数据</div>}
           </Card>

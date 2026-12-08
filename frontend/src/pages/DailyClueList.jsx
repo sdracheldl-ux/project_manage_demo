@@ -548,7 +548,7 @@ export default function DailyClueList() {
     { label: '本周新增', value: STAT_BASE.week + extraDataList.length, unit: '条', color: '#1677ff' },
     { label: '累计线索', value: STAT_BASE.total + dataList.length, unit: '条', color: '#1677ff' },
     { label: '已分派', value: distributedCount, unit: '条', color: '#1677ff' },
-    { label: '转在谈', value: STAT_BASE.zaitan + transferredKeys.length, unit: '个', color: '#1677ff' },
+    { label: '当前在谈', value: STAT_BASE.zaitan + transferredKeys.length, unit: '个', color: '#1677ff' },
     { label: '签约', value: STAT_BASE.qianyue, unit: '个', sub: `金额 ${STAT_BASE.qianyueAmount} 亿元`, color: '#52c41a' },
     { label: '落地', value: STAT_BASE.luodi, unit: '个', sub: `金额 ${STAT_BASE.luodiAmount} 亿元`, color: '#faad14' },
   ]

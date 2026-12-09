@@ -3,7 +3,10 @@ import dayjs from 'dayjs'
 import { Row, Col, Card, Button, Table, Drawer, Select, Progress, Tag, DatePicker } from 'antd'
 import { FilterOutlined } from '@ant-design/icons'
 import ReactECharts from 'echarts-for-react'
+import DashboardClueH5 from './DashboardClueH5'
+import WeeklyUpdatePanel from '../components/WeeklyUpdatePanel'
 import mockData from '../mock/data.json'
+import { fmtMoney as fmtKpiMoney } from '../utils/projectStats'
 import {
   PARK_TARGETS, SOE_TARGETS, GLOBAL_TOTALS, DEPTS, PARK_ACTIVITY_DETAIL, PARKS, DEPT_LANDING_RESULTS,
 } from '../constants/performanceData'
@@ -207,14 +210,18 @@ function ProjectStatsSection() {
       {/* 8张统计卡 */}
       <Row gutter={[8, 8]} style={{ marginBottom: 12 }}>
         <Col xs={12}><StatCard title="当前谋划项目数" value={stats.mouhuaCount} unit="个" color={BLUE} /></Col>
-        <Col xs={12}><StatCard title="谋划项目金额" value={fmtMoney(stats.mouhuaAmt)} unit="亿" color={BLUE} /></Col>
+        <Col xs={12}><StatCard title="当前谋划项目金额" value={fmtKpiMoney(stats.mouhuaAmt)} unit="亿元" color={BLUE} /></Col>
         <Col xs={12}><StatCard title="当前在谈项目数" value={stats.zaitanCount} unit="个" color={BLUE} /></Col>
-        <Col xs={12}><StatCard title="在谈项目金额" value={fmtMoney(stats.zaitanAmt)} unit="亿" color={BLUE} /></Col>
-        <Col xs={12}><StatCard title="区间签约数" value={stats.signedCount} unit="个" color={GREEN} /></Col>
-        <Col xs={12}><StatCard title="区间签约额" value={fmtMoney(stats.signedAmt)} unit="亿" color={GREEN} /></Col>
-        <Col xs={12}><StatCard title="区间落地数" value={stats.landedCount} unit="个" color={ORANGE} /></Col>
-        <Col xs={12}><StatCard title="区间落地额" value={fmtMoney(stats.landedAmt)} unit="亿" color={ORANGE} /></Col>
+        <Col xs={12}><StatCard title="当前在谈项目金额" value={fmtKpiMoney(stats.zaitanAmt)} unit="亿元" color={BLUE} /></Col>
+        <Col xs={12}><StatCard title="签约项目数" value={stats.signedCount} unit="个" color={GREEN} /></Col>
+        <Col xs={12}><StatCard title="签约金额" value={fmtKpiMoney(stats.signedAmt)} unit="亿元" color={GREEN} /></Col>
+        <Col xs={12}><StatCard title="落地项目数" value={stats.landedCount} unit="个" color={ORANGE} /></Col>
+        <Col xs={12}><StatCard title="落地金额" value={fmtKpiMoney(stats.landedAmt)} unit="亿元" color={ORANGE} /></Col>
       </Row>
+
+      <section aria-label="本周更新概览" style={{ marginBottom: 12 }}>
+        <WeeklyUpdatePanel key={scope} subjectType={scope === 'all' ? 'all' : 'park'} scope={scope} compact />
+      </section>
 
       {/* 园区排名 */}
       <Card
@@ -591,7 +598,7 @@ function PerfSection() {
 
 /* ========= 主组件 ========= */
 export default function DashboardH5() {
-  const [activeTab, setActiveTab] = useState('stats')
+  const [activeTab, setActiveTab] = useState('clue')
 
   return (
     <div style={{ maxWidth: 600, margin: '0 auto', background: '#f5f5f5', minHeight: '100vh', paddingBottom: 20 }}>
@@ -606,39 +613,39 @@ export default function DashboardH5() {
         }}
       >
         <div style={{ color: '#fff', fontSize: 18, fontWeight: 600, textAlign: 'center', marginBottom: 12 }}>
-          招商统计看板
+          统计看板
         </div>
-        <div style={{ background: '#fff', borderRadius: 8, padding: 4, display: 'flex', alignItems: 'center' }}>
-          <div
-            style={{
-              flex: 1, textAlign: 'center', padding: '8px 0', borderRadius: 6, fontSize: 15,
-              background: activeTab === 'stats' ? '#f0f5ff' : 'transparent',
-              color: activeTab === 'stats' ? '#1677ff' : '#8c8c8c',
-              fontWeight: activeTab === 'stats' ? 600 : 400,
-              transition: 'all 0.3s', cursor: 'pointer',
-            }}
-            onClick={() => setActiveTab('stats')}
-          >
-            项目统计
-          </div>
-          <div
-            style={{
-              flex: 1, textAlign: 'center', padding: '8px 0', borderRadius: 6, fontSize: 15,
-              background: activeTab === 'perf' ? '#f0f5ff' : 'transparent',
-              color: activeTab === 'perf' ? '#1677ff' : '#8c8c8c',
-              fontWeight: activeTab === 'perf' ? 600 : 400,
-              transition: 'all 0.3s', cursor: 'pointer',
-            }}
-            onClick={() => setActiveTab('perf')}
-          >
-            绩效考核
-          </div>
+        <div role="tablist" aria-label="统计看板" style={{ background: '#fff', borderRadius: 8, padding: 4, display: 'flex', alignItems: 'center' }}>
+          {[
+            { key: 'clue', label: '线索统计' },
+            { key: 'stats', label: '招商统计' },
+            { key: 'perf', label: '绩效统计' },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              id={`h5-tab-${tab.key}`}
+              className="h5-dashboard-tab"
+              role="tab"
+              aria-selected={activeTab === tab.key}
+              aria-controls={`h5-panel-${tab.key}`}
+              style={{
+                flex: 1, minWidth: 0, textAlign: 'center', padding: '10px 0', border: 0, borderRadius: 6, fontSize: 14,
+                background: activeTab === tab.key ? '#f0f5ff' : 'transparent',
+                color: activeTab === tab.key ? '#1677ff' : '#8c8c8c',
+                fontWeight: activeTab === tab.key ? 600 : 400,
+                transition: 'all 0.3s', cursor: 'pointer',
+              }}
+              onClick={() => setActiveTab(tab.key)}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
       </div>
 
       {/* 内容区域 */}
-      <div style={{ position: 'relative', zIndex: 2 }}>
-        {activeTab === 'stats' ? <ProjectStatsSection /> : <PerfSection />}
+      <div role="tabpanel" id={`h5-panel-${activeTab}`} aria-labelledby={`h5-tab-${activeTab}`} style={{ position: 'relative', zIndex: 2 }}>
+        {activeTab === 'clue' ? <DashboardClueH5 /> : activeTab === 'stats' ? <ProjectStatsSection /> : <PerfSection />}
       </div>
     </div>
   )

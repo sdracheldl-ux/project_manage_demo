@@ -2582,6 +2582,15 @@ body {
   box-shadow: 0 2px 6px rgba(22, 119, 255, 0.3);
 }
 
+.dash-week-project-link {
+  color: #262626;
+}
+
+.dash-week-project-link:hover,
+.dash-week-project-link:focus-visible {
+  color: #1677ff;
+}
+
 /* 统计看板：本周更新概览右栏（xl 起左右分栏）绝对定位铺满 Col，
    高度严格等于左栏统计卡（2 列 × 4 行）总高，底部齐平；小屏堆叠时不受影响 */
 @media (min-width: 1200px) {

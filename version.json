@@ -1,0 +1,9 @@
+{
+  "version": "2026.12.11-31fc2ea",
+  "source_commit": "31fc2ea",
+  "release_date": "2026-12-11",
+  "entrypoints": {
+    "web": "#/dashboard/project",
+    "h5": "#/h5/dashboard"
+  }
+}

@@ -17,6 +17,7 @@ import {
 import ReactECharts from 'echarts-for-react'
 import * as XLSX from 'xlsx'
 import mockData from '../mock/data.json'
+import { ZS_REPORT_UNIT_GROUPS } from '../constants/projectEnums'
 import { useViewRole } from '../store/viewStore'
 import { statsRangeStore } from '../store/statsRangeStore'
 import { buildDashboardSummary } from '../utils/dashboardSummary'
@@ -30,6 +31,7 @@ import {
   num,
   fmtMoney,
   fmtDate,
+  matchesSponsorGroup,
 } from '../utils/projectStats'
 import WeeklyUpdatePanel from '../components/WeeklyUpdatePanel'
 
@@ -232,10 +234,13 @@ function ProjectStatsSection() {
       return [{ label: '全区', value: 'all' }]
     }
     if (subjectType === 'sponsor') {
-      return [{ label: '投促局', value: 'sponsor' }]
+      return [
+        { label: '投促局', value: 'sponsor' },
+        ...ZS_REPORT_UNIT_GROUPS[0].options.map((name) => ({ label: name, value: name })),
+      ]
     }
     if (subjectType === 'park') {
-      return parkOptions.map((p) => ({ label: p, value: p }))
+      return [{ label: '园区', value: 'all' }, ...parkOptions.map((p) => ({ label: p, value: p }))]
     }
     if (subjectType === 'overseas') {
       return [
@@ -251,13 +256,13 @@ function ProjectStatsSection() {
     setSubjectType(key)
     if (key === 'all') setScope('all')
     else if (key === 'sponsor') setScope('sponsor')
-    else if (key === 'park') setScope(parkOptions[0] || 'all')
+    else if (key === 'park') setScope('all')
     else if (key === 'overseas') setScope('all_overseas')
   }
 
   // scopeLabel 显示
   const scopeLabel = (() => {
-    if (scope === 'all') return '全区'
+    if (scope === 'all') return subjectType === 'park' ? '园区' : '全区'
     if (scope === 'sponsor') return '投促局'
     if (scope === 'all_overseas') return '全部驻外办'
     if (subjectType === 'overseas') {
@@ -271,6 +276,7 @@ function ProjectStatsSection() {
   const stats = useMemo(() => {
     const inScope = (it) => {
       if (scope === 'all' || scope === 'sponsor') return true
+      if (subjectType === 'sponsor') return matchesSponsorGroup(it, scope)
       if (subjectType === 'park') return parkOfFull(it) === scope
       if (subjectType === 'overseas') {
         if (scope === 'all_overseas') return true
@@ -375,7 +381,7 @@ function ProjectStatsSection() {
       signedRows: signedAll,
       landedRows: landedAll,
     }
-  }, [scope, start, end])
+  }, [subjectType, scope, start, end])
 
   // ===== AI 招商总结（年度累计口径：截至查询结束月，对照年度考核目标） =====
   const aiSummary = useMemo(() => {
@@ -391,8 +397,9 @@ function ProjectStatsSection() {
     }
     const isFdiRow = (it) => it['是否FDI'] === '是' || it['内外资'] === '外资'
     const calc = (park) => {
-      const signed = QIANYUE_ROWS.filter((it) => ymOf(SIGN_TIME_KEY)(it) && (!park || parkOfFull(it) === park))
-      const landed = LUODI_ROWS.filter((it) => ymOf(LAND_TIME_KEY)(it) && (!park || parkOfFull(it) === park))
+      const inScope = (it) => !park || (subjectType === 'sponsor' && park === scope && scope !== 'sponsor' ? matchesSponsorGroup(it, park) : parkOfFull(it) === park)
+      const signed = QIANYUE_ROWS.filter((it) => ymOf(SIGN_TIME_KEY)(it) && inScope(it))
+      const landed = LUODI_ROWS.filter((it) => ymOf(LAND_TIME_KEY)(it) && inScope(it))
       const arrivalMap = new Map()
       const fdiSet = new Set()
       let fdiYi = 0
@@ -418,16 +425,16 @@ function ProjectStatsSection() {
       }
     }
     const parkRates = PARK_ORDER.map((name) => ({ name, ...calc(name) }))
-    const overall = scope === 'all' ? calc(null) : (parkRates.find((r) => r.name === scope) || calc(scope))
+    const overall = scope === 'all' || scope === 'sponsor' ? calc(null) : (parkRates.find((r) => r.name === scope) || calc(scope))
     const text = buildDashboardSummary({
       endYm: end,
-      scopeLabel: scope === 'all' ? '全区' : scope,
+      scopeLabel,
       isAllScope: scope === 'all',
       overall,
       parkRates,
     })
     return { text, overall }
-  }, [scope, end])
+  }, [subjectType, scope, scopeLabel, end])
 
   // 分段渲染总结：按行识别"一、/二、"标题，其余为正文（正文不加大加粗）
   const summaryBlocks = useMemo(() => {

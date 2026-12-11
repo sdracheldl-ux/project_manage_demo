@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, DatePicker, Drawer } from 'antd'
+import { Button, Card, DatePicker, Drawer } from 'antd'
 import { CalendarOutlined, FilterOutlined } from '@ant-design/icons'
 import ReactECharts from 'echarts-for-react'
 import dayjs from 'dayjs'
@@ -36,13 +36,16 @@ function quickRange(key) {
   return { ...ALL_RANGE }
 }
 
-function Section({ title, description, children }) {
+function Section({ title, icon, description, children }) {
   return (
-    <section className="h5-clue-card" aria-label={title}>
-      <h2 className="h5-clue-title">{title}</h2>
+    <Card
+      className="h5-clue-card" role="region" aria-label={title}
+      title={<h2 className="h5-clue-title"><span aria-hidden="true">{icon}</span> {title}</h2>}
+      styles={{ body: { padding: '0 14px 4px' }, header: { fontSize: 15, padding: '0 14px', minHeight: 44, fontWeight: 700 } }}
+    >
       {description && <p className="h5-clue-description">{description}</p>}
       {children}
-    </section>
+    </Card>
   )
 }
 
@@ -50,31 +53,20 @@ function EmptyState({ children = '区间内暂无新增线索' }) {
   return <div className="h5-clue-empty" role="status">{children}</div>
 }
 
-// 用完整名称和两行数值替代窄屏下拥挤的双系列纵向柱图。
+// 与绩效页一致：金银铜序号、名称与主数值并列，次要指标置于下方。
 function Ranking({ rows, nameKey = 'name', emptyText }) {
-  const max = Math.max(1, ...rows.map((row) => row.count))
   if (!rows.some((row) => row.count > 0)) return <EmptyState>{emptyText}</EmptyState>
   return (
     <ol className="h5-clue-ranking">
       {rows.map((row, index) => (
         <li key={row[nameKey]}>
-          <div className="h5-clue-rank-heading">
-            <span className={`h5-clue-rank-number h5-clue-rank-${index + 1}`}>{index + 1}</span>
-            <span>{row[nameKey]}</span>
-          </div>
-          <div className="h5-clue-rank-bars">
-            {[
-              { label: '线索数', value: row.count, unit: '条', color: BLUE },
-              { label: '累计转在谈', value: row.converted, unit: '个', color: GREEN },
-            ].map((metric) => (
-              <div className="h5-clue-bar-row" key={metric.label}>
-                <span>{metric.label}</span>
-                <div className="h5-clue-track" aria-hidden="true">
-                  <div style={{ width: `${metric.value / max * 100}%`, background: metric.color }} />
-                </div>
-                <strong>{metric.value}<small>{metric.unit}</small></strong>
-              </div>
-            ))}
+          <span className={`h5-clue-rank-number h5-clue-rank-${index + 1}`}>{index + 1}</span>
+          <div className="h5-clue-rank-main">
+            <div className="h5-clue-rank-heading">
+              <span>{row[nameKey]}</span>
+              <strong className={`h5-clue-rank-value-${index + 1}`}>{row.count}<small>条</small></strong>
+            </div>
+            <div className="h5-clue-rank-subtext">累计转在谈 {row.converted} 个</div>
           </div>
         </li>
       ))}
@@ -91,7 +83,7 @@ function Distribution({ rows, color }) {
         <li key={row.name}>
           <div><span>{row.name}</span><strong>{row.value}<small>条</small></strong></div>
           <div className="h5-clue-track" aria-hidden="true">
-            <div style={{ width: `${row.value / max * 100}%`, background: color }} />
+            <div style={{ width: `${row.value / max * 100}%`, background: `linear-gradient(90deg, ${color}88, ${color})` }} />
           </div>
         </li>
       ))}
@@ -194,7 +186,7 @@ export default function DashboardClueH5() {
         <span className="h5-clue-filter-action"><FilterOutlined />筛选</span>
       </button>
 
-      <Section title="线索转化漏斗" description="统计区间内新增线索的后续转化情况">
+      <Section title="线索转化漏斗" icon="🎯" description="统计区间内新增线索的后续转化情况">
         <div className="h5-clue-types" role="group" aria-label="漏斗线索类型">
           {['全部', '驻外', '活动', '日常'].map((item) => (
             <button key={item} aria-pressed={type === item} onClick={() => setType(item)}>{item}</button>
@@ -221,7 +213,7 @@ export default function DashboardClueH5() {
         </div>
       </Section>
 
-      <Section title="线索来源类型分析" description="区间内新增线索的来源数量及占比">
+      <Section title="线索来源类型分析" icon="📊" description="区间内新增线索的来源数量及占比">
         {!periodList.length ? <EmptyState /> : (
           <>
             <ReactECharts option={sourceOption} notMerge style={{ height: 210 }} />
@@ -238,16 +230,16 @@ export default function DashboardClueH5() {
         )}
       </Section>
 
-      <Section title="驻外小组排名" description="按区间内新增线索数由高到低排名">
+      <Section title="驻外小组排名" icon="🏆" description="按区间内新增线索数由高到低排名">
         <Ranking rows={teams} emptyText="区间内暂无驻外新增线索" />
       </Section>
-      <Section title="活动线索 TOP3" description="按区间内活动新增线索数取前 3 名">
+      <Section title="活动线索 TOP3" icon="🎯" description="按区间内活动新增线索数取前 3 名">
         <Ranking rows={activities} nameKey="activity" emptyText="区间内暂无活动新增线索" />
       </Section>
-      <Section title="产业类别分布 TOP8" description="按区间内新增线索的产业类别计数">
+      <Section title="产业类别分布 TOP8" icon="🏢" description="按区间内新增线索的产业类别计数">
         <Distribution rows={industries} color={BLUE} />
       </Section>
-      <Section title="来源地分布 TOP8" description="按区间内新增线索的企业所在城市计数">
+      <Section title="来源地分布 TOP8" icon="📍" description="按区间内新增线索的企业所在城市计数">
         <Distribution rows={areas} color="#13c2c2" />
       </Section>
 

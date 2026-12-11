@@ -1,0 +1,27 @@
+.perf-target-menu.ant-dropdown-menu {
+  min-width: 220px;
+  max-height: 380px;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.perf-target-menu.ant-dropdown-menu .ant-dropdown-menu-item {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.perf-target-menu.ant-dropdown-menu .ant-dropdown-menu-item-selected {
+  color: #1677ff;
+  background: #dcf1ff;
+  font-weight: 600;
+}
+
+.perf-target-menu.ant-dropdown-menu .ant-dropdown-menu-item-disabled {
+  cursor: default;
+}
+
+.perf-target-menu.ant-dropdown-menu .ant-dropdown-menu-item-divider {
+  margin: 8px 0;
+}

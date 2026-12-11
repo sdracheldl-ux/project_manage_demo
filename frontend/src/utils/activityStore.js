@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import mockData from '../mock/data.json'
-import { parkOfFull } from './projectStats'
+import { matchesSponsorGroup, parkOfFull } from './projectStats'
 
 /**
  * 项目动态 store（事件通知模式，无需 Provider）
@@ -157,8 +157,9 @@ export const activityStore = {
  * subjectType: 'sponsor' | 'park' | 'overseas' | 'all'；scope: 主体 key（'all'/'sponsor'/园区名/驻外办 key）
  */
 export function matchActivityScope(act, subjectType, scope) {
-  if (subjectType === 'sponsor' || scope === 'all' || scope === 'sponsor' || scope === 'all_overseas') return true
+  if (scope === 'all' || scope === 'sponsor' || scope === 'all_overseas') return true
   const it = findProject(act.stage, act.projectId, act.projectName)
+  if (subjectType === 'sponsor') return !!it && matchesSponsorGroup(it, scope)
   if (!it) return true // 找不到原记录（如导入项目）默认展示
   if (subjectType === 'park') return parkOfFull(it) === scope
   if (subjectType === 'overseas') return overseasOf(act.projectName) === scope

@@ -74,6 +74,13 @@ export function fmtMoney(v) {
   return n.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 1 })
 }
 
+/** 招商小组按明确的单位归属匹配；缺少归属的项目不计入某个小组。 */
+export function matchesSponsorGroup(item, group) {
+  return ['申报单位', '报送单位', '负责单位', 'reporterOrg'].some((key) =>
+    String(item[key] || '').split(/[、,，;；/]/).some((unit) => unit.trim() === group)
+  )
+}
+
 /** 取负责单位（园区）；空值归为「其他」 */
 export function parkOf(item) {
   return item['负责单位'] || item['报送区'] || '其他'

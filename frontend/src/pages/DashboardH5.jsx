@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import dayjs from 'dayjs'
 import { Row, Col, Card, Button, Table, Drawer, Select, Progress, Tag, DatePicker } from 'antd'
-import { FilterOutlined } from '@ant-design/icons'
+import { CalendarOutlined, FilterOutlined } from '@ant-design/icons'
 import ReactECharts from 'echarts-for-react'
 import DashboardClueH5 from './DashboardClueH5'
 import WeeklyUpdatePanel from '../components/WeeklyUpdatePanel'
 import mockData from '../mock/data.json'
-import { fmtMoney as fmtKpiMoney } from '../utils/projectStats'
+import { fieldYm, fmtMoney as fmtKpiMoney, matchesSponsorGroup, parkOfFull, PARK_ORDER } from '../utils/projectStats'
+import { ZS_REPORT_UNIT_GROUPS } from '../constants/projectEnums'
 import {
   PARK_TARGETS, SOE_TARGETS, GLOBAL_TOTALS, DEPTS, PARK_ACTIVITY_DETAIL, PARKS, DEPT_LANDING_RESULTS,
 } from '../constants/performanceData'
@@ -17,7 +18,15 @@ const ORANGE = '#fa8c16'
 const GREEN = '#52c41a'
 
 /* ========= 常量 ========= */
-const PARK_ORDER = ['生物城', '未来城', '综保区', '光电园', '服务业园', '智造园', '中华园', '中心城']
+const SUBJECT_TYPES = [
+  { key: 'sponsor', label: '投促局' },
+  { key: 'park', label: '园区' },
+  { key: 'all', label: '全区' },
+]
+const QUICK_RANGES = [
+  { key: 'prevMonth', label: '上月' }, { key: 'thisMonth', label: '本月' },
+  { key: 'ytd', label: '今年至今' }, { key: 'h1', label: '上半年' }, { key: 'all', label: '全部' },
+]
 
 // Excel 日期序列号转 YYYY-MM
 const ymOfSerial = (n) => {
@@ -73,11 +82,16 @@ const MOUHUA_ROWS = normalizeAmount((mockData.zaitan || []).slice(0, 4))
 const ZAITAN_ROWS = normalizeAmount((mockData.zaitan || []).slice(4))
 const QIANYUE_ROWS = [...normalizeAmount(mockData.qianyue || []), ...extraQianyue]
 const LUODI_ROWS = [...normalizeAmount(mockData.luodi || []), ...extraLuodi]
+const PROJECT_MONTHS = [
+  ...QIANYUE_ROWS.map(it => fieldYm(it, '签约审核通过时间')),
+  ...LUODI_ROWS.map(it => fieldYm(it, '落地审核通过时间')),
+].filter(Boolean).sort()
+const PROJECT_RANGE = { start: PROJECT_MONTHS[0], end: PROJECT_MONTHS[PROJECT_MONTHS.length - 1] }
 
 /* ========= 工具函数 ========= */
 const num = (v) => Number(v) || 0
 const fmtMoney = (v) => Number(v).toFixed(1)
-const parkOf = (it) => it['负责单位名称'] || it['负责单位']
+const parkOf = (it) => it['负责单位名称'] || parkOfFull(it)
 const sumOf = (arr, key) => arr.reduce((acc, curr) => acc + num(curr[key]), 0)
 const filterByRange = (arr, dateKey, start, end) => arr.filter(it => {
   if (!it[dateKey]) return false
@@ -86,9 +100,9 @@ const filterByRange = (arr, dateKey, start, end) => arr.filter(it => {
 })
 
 /* ========= 统计卡片 ========= */
-function StatCard({ title, value, unit, color }) {
+function StatCard({ title, value, unit, color, compact = false }) {
   return (
-    <Card styles={{ body: { padding: '12px' } }} style={{ borderRadius: 8, borderLeft: `3px solid ${color}`, background: '#fff' }}>
+    <Card styles={{ body: { padding: compact ? '12px 8px' : '12px' } }} style={{ borderRadius: 8, borderLeft: `3px solid ${color}`, background: '#fff' }}>
       <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 4 }}>
         <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>{title}</span>
       </div>
@@ -129,25 +143,58 @@ function hBarOption(rows, color, unit) {
 
 /* ========= 项目统计 Section ========= */
 function ProjectStatsSection() {
+  const [subjectType, setSubjectType] = useState('all')
   const [scope, setScope] = useState('all')
-  const [range, setRange] = useState({ start: dayjs().format('YYYY-MM'), end: dayjs().format('YYYY-MM') })
+  const [range, setRange] = useState({ ...PROJECT_RANGE })
+  const [quickKey, setQuickKey] = useState('all')
   const [drawerVisible, setDrawerVisible] = useState(false)
+  const [draftSubjectType, setDraftSubjectType] = useState('all')
   const [draftScope, setDraftScope] = useState('all')
-  const [draftRange, setDraftRange] = useState({ start: dayjs().format('YYYY-MM'), end: dayjs().format('YYYY-MM') })
+  const [draftRange, setDraftRange] = useState({ ...PROJECT_RANGE })
+  const [draftQuickKey, setDraftQuickKey] = useState('all')
+  const [filterError, setFilterError] = useState('')
+
+  const scopeOptions = draftSubjectType === 'sponsor'
+    ? [{ label: '投促局', value: 'sponsor' }, ...ZS_REPORT_UNIT_GROUPS[0].options.map(name => ({ label: name, value: name }))]
+    : draftSubjectType === 'park'
+      ? [{ label: '园区', value: 'all' }, ...PARK_ORDER.map(name => ({ label: name, value: name }))]
+      : [{ label: '全区', value: 'all' }]
+
+  const openFilters = () => {
+    setDraftSubjectType(subjectType)
+    setDraftScope(scope)
+    setDraftRange({ ...range })
+    setDraftQuickKey(quickKey)
+    setFilterError('')
+    setDrawerVisible(true)
+  }
 
   const applyFilters = () => {
+    if (!draftRange.start || !draftRange.end || draftRange.start > draftRange.end) {
+      setFilterError(!draftRange.start || !draftRange.end ? '请选择起始年月和结束年月' : '起始年月不能晚于结束年月')
+      return
+    }
+    setSubjectType(draftSubjectType)
     setScope(draftScope)
-    setRange(draftRange)
+    setRange({ ...draftRange })
+    setQuickKey(draftQuickKey)
     setDrawerVisible(false)
   }
 
-  const resetFilters = () => {
-    setDraftScope('all')
-    setDraftRange({ start: '2026-01', end: '2026-12' })
+  const chooseQuick = (key) => {
+    const now = dayjs()
+    const year = PROJECT_RANGE.end.slice(0, 4)
+    const month = key === 'prevMonth' ? now.subtract(1, 'month').format('YYYY-MM') : now.format('YYYY-MM')
+    const next = key === 'thisMonth' || key === 'prevMonth' ? { start: month, end: month }
+      : key === 'ytd' ? { start: `${year}-01`, end: PROJECT_RANGE.end }
+        : key === 'h1' ? { start: `${year}-01`, end: `${year}-06` } : { ...PROJECT_RANGE }
+    setDraftRange(next)
+    setDraftQuickKey(key)
+    setFilterError('')
   }
 
   const stats = useMemo(() => {
-    const inScope = (it) => scope === 'all' || parkOf(it) === scope
+    const inScope = (it) => scope === 'all' || scope === 'sponsor' || (subjectType === 'sponsor' ? matchesSponsorGroup(it, scope) : parkOf(it) === scope)
     const mouhuaRows = MOUHUA_ROWS.filter(inScope)
     const zaitanRows = ZAITAN_ROWS.filter(inScope)
     const signedAll = filterByRange(QIANYUE_ROWS, '签约审核通过时间', range.start, range.end).filter(inScope)
@@ -171,9 +218,9 @@ function ProjectStatsSection() {
       signRank: group(signedAll), landRank: group(landedAll),
       signedRows: signedAll, landedRows: landedAll,
     }
-  }, [scope, range])
+  }, [subjectType, scope, range])
 
-  const scopeLabel = scope === 'all' ? '全区' : scope
+  const scopeLabel = scope === 'all' ? (subjectType === 'park' ? '园区' : '全区') : scope === 'sponsor' ? '投促局' : scope
   const signCols = [
     { title: '项目名称', dataIndex: '项目名称', key: 'name', ellipsis: true, width: 150 },
     { title: '金额(亿)', dataIndex: '投资金额(亿元)', key: 'amt', width: 80, align: 'center', render: (v) => fmtMoney(v) },
@@ -184,28 +231,13 @@ function ProjectStatsSection() {
   ]
 
   return (
-    <div style={{ padding: '0 12px' }}>
+    <div className="h5-clue">
       {/* 筛选触控区域 */}
-      <div
-        style={{
-          background: '#fff', borderRadius: 20, padding: '6px 12px', marginBottom: 10,
-          display: 'inline-flex', justifyContent: 'center', alignItems: 'center',
-          boxShadow: '0 1px 4px rgba(0,0,0,0.06)', cursor: 'pointer',
-          gap: 6,
-        }}
-        onClick={() => {
-          setDraftScope(scope)
-          setDraftRange(range)
-          setDrawerVisible(true)
-        }}
-      >
-        <FilterOutlined style={{ color: BLUE, fontSize: 13 }} />
-        <span style={{ fontSize: 12, color: '#595959' }}>
-          <span style={{ color: BLUE, fontWeight: 500 }}>{scopeLabel}</span>
-          <span style={{ margin: '0 4px', color: '#d9d9d9' }}>|</span>
-          {range.start} ~ {range.end}
-        </span>
-      </div>
+      <button className="h5-clue-filter" onClick={openFilters} aria-label="筛选招商统计">
+        <CalendarOutlined />
+        <span><strong>{scopeLabel} · 统计区间{quickKey === 'all' ? ' · 全部' : ''}</strong><span>{range.start} 至 {range.end}</span></span>
+        <span className="h5-clue-filter-action"><FilterOutlined />筛选</span>
+      </button>
 
       {/* 8张统计卡 */}
       <Row gutter={[8, 8]} style={{ marginBottom: 12 }}>
@@ -220,10 +252,11 @@ function ProjectStatsSection() {
       </Row>
 
       <section aria-label="本周更新概览" style={{ marginBottom: 12 }}>
-        <WeeklyUpdatePanel key={scope} subjectType={scope === 'all' ? 'all' : 'park'} scope={scope} compact />
+        <WeeklyUpdatePanel key={`${subjectType}-${scope}`} subjectType={subjectType} scope={scope} compact />
       </section>
 
       {/* 园区排名 */}
+      {subjectType !== 'sponsor' && <>
       <Card
         title="园区签约金额排名"
         styles={{ body: { padding: 4 }, header: { fontSize: 14, padding: '0 12px', minHeight: 40 } }}
@@ -239,6 +272,7 @@ function ProjectStatsSection() {
         <ReactECharts option={hBarOption(stats.landRank, ORANGE, '亿元')} style={{ height: 240 }} lazyUpdate />
       </Card>
 
+      </>}
       {/* 签约项目 Top 榜 */}
       <Card
         title={`签约项目 Top 榜 (${stats.signedRows.length}个)`}
@@ -313,51 +347,56 @@ function ProjectStatsSection() {
         placement="bottom"
         onClose={() => setDrawerVisible(false)}
         open={drawerVisible}
-        height="auto"
-        styles={{ body: { paddingBottom: 40 } }}
+        size="auto" rootClassName="h5-clue-drawer"
+        styles={{ section: { borderRadius: '16px 16px 0 0', maxHeight: '90vh' }, body: { padding: '16px 20px' } }}
       >
-        <div style={{ fontWeight: 600, marginBottom: 8, fontSize: 13 }}>数据主体</div>
+        <div className="h5-clue-types" role="group" aria-label="招商统计主体类型" style={{ marginBottom: 16 }}>
+          {SUBJECT_TYPES.map(item => (
+            <button key={item.key} aria-pressed={draftSubjectType === item.key} onClick={() => {
+              setDraftSubjectType(item.key)
+              setDraftScope(item.key === 'sponsor' ? 'sponsor' : 'all')
+            }}>{item.label}</button>
+          ))}
+        </div>
+        <label htmlFor="h5-project-scope" style={{ display: 'block', marginBottom: 8, color: '#595959', fontSize: 13 }}>数据主体</label>
         <Select
+          id="h5-project-scope" aria-label="数据主体"
           value={draftScope}
           onChange={setDraftScope}
-          style={{ width: '100%', marginBottom: 20 }}
-          options={[{ label: '全区', value: 'all' }, ...PARK_ORDER.map(p => ({ label: p, value: p }))]}
+          size="large" style={{ width: '100%', marginBottom: 16 }}
+          options={scopeOptions}
         />
 
-        <div style={{ fontWeight: 600, marginBottom: 8, fontSize: 13 }}>统计区间</div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <DatePicker
-            picker="month"
-            value={draftRange.start ? dayjs(draftRange.start) : null}
-            onChange={(d) => {
-              const v = d ? d.format('YYYY-MM') : ''
-              if (v && draftRange.end && v > draftRange.end) {
-                setDraftRange({ start: v, end: v })
-              } else {
-                setDraftRange({ ...draftRange, start: v })
-              }
-            }}
-            style={{ flex: 1 }}
-          />
-          <span style={{ color: '#8c8c8c' }}>至</span>
-          <DatePicker
-            picker="month"
-            value={draftRange.end ? dayjs(draftRange.end) : null}
-            onChange={(d) => {
-              const v = d ? d.format('YYYY-MM') : ''
-              if (v && draftRange.start && v < draftRange.start) {
-                setDraftRange({ start: v, end: v })
-              } else {
-                setDraftRange({ ...draftRange, end: v })
-              }
-            }}
-            style={{ flex: 1 }}
-          />
+        <p className="h5-clue-description">统计区间</p>
+        <div className="h5-clue-quick" role="group" aria-label="快捷统计区间">
+          {QUICK_RANGES.map(item => (
+            <button key={item.key} aria-pressed={draftQuickKey === item.key} onClick={() => chooseQuick(item.key)}>{item.label}</button>
+          ))}
         </div>
-
-        <div style={{ display: 'flex', gap: 12, marginTop: 32 }}>
-          <Button style={{ flex: 1, borderRadius: 20, height: 40 }} onClick={resetFilters}>重置</Button>
-          <Button type="primary" style={{ flex: 1, borderRadius: 20, height: 40, background: ORANGE, borderColor: ORANGE }} onClick={applyFilters}>确定</Button>
+        <div className="h5-clue-dates">
+          {[
+            { key: 'start', label: '起始年月', placement: 'topLeft' },
+            { key: 'end', label: '结束年月', placement: 'topRight' },
+          ].map(item => (
+            <div key={item.key}>
+              <label htmlFor={`h5-project-${item.key}`}>{item.label}<span> *</span></label>
+              <DatePicker
+                id={`h5-project-${item.key}`} picker="month" inputReadOnly allowClear={false}
+                value={draftRange[item.key] ? dayjs(draftRange[item.key]) : null} placement={item.placement}
+                onChange={date => {
+                  setDraftRange(prev => ({ ...prev, [item.key]: date ? date.format('YYYY-MM') : '' }))
+                  setDraftQuickKey('')
+                  setFilterError('')
+                }}
+                style={{ width: '100%', height: 44 }}
+              />
+            </div>
+          ))}
+        </div>
+        {filterError && <p className="h5-clue-error" role="alert">{filterError}</p>}
+        <div className="h5-clue-filter-buttons">
+          <Button size="large" onClick={() => chooseQuick('all')}>重置</Button>
+          <Button size="large" type="primary" onClick={applyFilters}>确定</Button>
         </div>
       </Drawer>
     </div>
@@ -533,9 +572,9 @@ function PerfSection() {
     <div style={{ padding: '0 12px' }}>
       {/* 总览 3 卡 */}
       <Row gutter={[8, 8]} style={{ marginBottom: 12 }}>
-        <Col xs={12}><StatCard title="亿元项目数" value={GLOBAL_TOTALS.billionProjects} unit="个" color={BLUE} /></Col>
-        <Col xs={12}><StatCard title="签约总额" value={GLOBAL_TOTALS.signAmount} unit="亿" color={BLUE} /></Col>
-        <Col xs={12}><StatCard title="开工总数" value={GLOBAL_TOTALS.startCount} unit="个" color={ORANGE} /></Col>
+        <Col xs={8}><StatCard compact title="亿元项目数" value={GLOBAL_TOTALS.billionProjects} unit="个" color={BLUE} /></Col>
+        <Col xs={8}><StatCard compact title="签约总额" value={GLOBAL_TOTALS.signAmount} unit="亿" color={BLUE} /></Col>
+        <Col xs={8}><StatCard compact title="开工总数" value={GLOBAL_TOTALS.startCount} unit="个" color={ORANGE} /></Col>
       </Row>
 
       {/* 园区核心指标排行 */}

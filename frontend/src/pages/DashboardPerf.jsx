@@ -9,12 +9,18 @@ import {
   PARKS, SOES, DEPTS,
   PARK_TARGETS, SOE_TARGETS,
   GLOBAL_TOTALS, PARK_ACTIVITY_DETAIL, DEPT_LANDING_RESULTS,
-  ASSESS_YEARS, ASSESS_MONTHS,
+  ASSESS_YEARS,
 } from '../constants/performanceData'
 import { perfPageBg, perfCardStyle, perfSectionTitle, metricCardStyle } from '../constants/performanceStyles'
 import { COLORS } from '../constants/uiStyles'
+import './DashboardPerf.css'
 
 /* ==================== 绩效维度看板 ==================== */
+
+const PERIOD_OPTIONS = [
+  { label: '全年', value: 'all' },
+  ...['第一季度', '第二季度', '第三季度', '第四季度'].map((label, index) => ({ label, value: index + 1 })),
+]
 
 function pCalcRate(val) {
   if (!val?.target) return 0
@@ -48,10 +54,8 @@ function PMetricBox({ title, value, unit, color }) {
 
 function TargetSelect({ value, onChange }) {
   const displayText = useMemo(() => {
-    if (value.type === 'all') return '全部考核对象'
+    if (!value.type) return '全部考核对象'
     const typeName = value.type === 'park' ? '园区' : value.type === 'soe' ? '国企' : '部门'
-    const total = value.type === 'park' ? PARKS.length : value.type === 'soe' ? SOES.length : DEPTS.length
-    if (value.keys.length === total) return `全部${typeName}`
     if (value.keys.length === 0) return `请选择${typeName}`
     if (value.keys.length === 1) {
       const list = value.type === 'park' ? PARKS : value.type === 'soe' ? SOES : DEPTS
@@ -63,7 +67,7 @@ function TargetSelect({ value, onChange }) {
 
   const handleMenuClick = ({ key }) => {
     if (key === 'all') {
-      onChange({ type: 'all', keys: [] })
+      onChange({ type: '', keys: [] })
       return
     }
     const [type, k] = key.split(':')
@@ -73,17 +77,14 @@ function TargetSelect({ value, onChange }) {
       const newKeys = value.keys.includes(k)
         ? value.keys.filter(x => x !== k)
         : [...value.keys, k]
-      onChange({ type, keys: newKeys })
+      onChange({ type: newKeys.length ? type : '', keys: newKeys })
     }
   }
 
   const menu = {
+    className: 'perf-target-menu',
     items: [
-      {
-        key: 'all',
-        label: <span style={{ fontWeight: 600 }}>全部考核对象</span>,
-        onClick: () => onChange({ type: 'all', keys: [] }),
-      },
+      { key: 'all', label: '全部考核对象' },
       { type: 'divider' },
       {
         key: 'park-group',
@@ -102,7 +103,7 @@ function TargetSelect({ value, onChange }) {
       { type: 'divider' },
       {
         key: 'soe-group',
-        label: <span style={{ color: '#722ed1', fontWeight: 600 }}>国企（4个）</span>,
+        label: <span style={{ color: COLORS.primary, fontWeight: 600 }}>国企（4个）</span>,
         disabled: true,
       },
       ...SOES.map(s => ({
@@ -117,7 +118,7 @@ function TargetSelect({ value, onChange }) {
       { type: 'divider' },
       {
         key: 'dept-group',
-        label: <span style={{ color: '#13c2c2', fontWeight: 600 }}>部门（9个）</span>,
+        label: <span style={{ color: COLORS.primary, fontWeight: 600 }}>部门（9个）</span>,
         disabled: true,
       },
       ...DEPTS.map(d => ({
@@ -131,7 +132,7 @@ function TargetSelect({ value, onChange }) {
       })),
     ],
     onClick: handleMenuClick,
-    selectedKeys: value.type === 'all' ? ['all'] : value.keys.map(k => `${value.type}:${k}`),
+    selectedKeys: !value.type ? ['all'] : value.keys.map(k => `${value.type}:${k}`),
   }
 
   return (
@@ -150,6 +151,7 @@ function parkColumns() {
   const indicators = [
     { key: 'signAmount', label: '签约金额（亿元）' },
     { key: 'startProject', label: '开工开业（个）' },
+    { key: 'eventCount', label: '招商活动（场）' },
   ]
   return [
     {
@@ -281,8 +283,8 @@ function ParkActivityTable({ data }) {
 
 function PerfSection() {
   const [year, setYear] = useState('2026')
-  const [month, setMonth] = useState('all')
-  const [targetFilter, setTargetFilter] = useState({ type: 'all', keys: [] })
+  const [period, setPeriod] = useState('all')
+  const [targetFilter, setTargetFilter] = useState({ type: '', keys: [] })
 
   const filteredParks = useMemo(() => {
     if (targetFilter.type !== 'park' || targetFilter.keys.length === 0) return PARK_TARGETS
@@ -342,13 +344,13 @@ function PerfSection() {
   }, [targetFilter, filteredParks, filteredSoes])
 
   const handleExport = () => {
-    message.success(`已生成 ${year}年${month === 'all' ? '度' : month + '月'}通报文件`)
+    message.success(`已生成 ${year}年${PERIOD_OPTIONS.find(item => item.value === period).label}通报文件`)
   }
 
-  const showPark = targetFilter.type === 'all' || targetFilter.type === 'park'
-  const showSoe = targetFilter.type === 'all' || targetFilter.type === 'soe'
-  const showDept = targetFilter.type === 'all' || targetFilter.type === 'dept'
-  const showActivity = targetFilter.type === 'all' || targetFilter.type === 'park'
+  const showPark = !targetFilter.type || targetFilter.type === 'park'
+  const showSoe = !targetFilter.type || targetFilter.type === 'soe'
+  const showDept = !targetFilter.type || targetFilter.type === 'dept'
+  const showActivity = !targetFilter.type || targetFilter.type === 'park'
 
   return (
     <div style={perfPageBg}>
@@ -357,7 +359,7 @@ function PerfSection() {
         <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: '#262626' }}>绩效考核总览</h2>
         <Space>
           <Select value={year} onChange={setYear} style={{ width: 90 }} size="small" options={ASSESS_YEARS.map(y => ({ label: y + '年', value: y }))} />
-          <Select value={month} onChange={setMonth} style={{ width: 100 }} size="small" options={[{ label: '全年', value: 'all' }, ...ASSESS_MONTHS.map(m => ({ label: m.label, value: m.key }))]} />
+          <Select aria-label="考核期间" value={period} onChange={setPeriod} style={{ width: 110 }} size="small" options={PERIOD_OPTIONS} />
           <TargetSelect value={targetFilter} onChange={setTargetFilter} />
           <Button type="primary" icon={<DownloadOutlined />} onClick={handleExport}>导出通报</Button>
         </Space>
@@ -374,7 +376,7 @@ function PerfSection() {
         <>
           <div style={perfSectionTitle()}>各园区核心指标完成情况</div>
           <Card style={perfCardStyle} bodyStyle={{ padding: '0 16px 16px' }}>
-            <Table columns={parkColumns()} dataSource={filteredParks.map((r, i) => ({ ...r, _rank: i + 1 }))} rowKey="key" size="small" scroll={{ x: 850 }} pagination={false} />
+            <Table columns={parkColumns()} dataSource={filteredParks.map((r, i) => ({ ...r, _rank: i + 1 }))} rowKey="key" size="small" scroll={{ x: 1000 }} pagination={false} />
           </Card>
         </>
       )}

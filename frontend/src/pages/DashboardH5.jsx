@@ -579,7 +579,7 @@ function PerfSection() {
 
       {/* 园区核心指标排行 */}
       <FullRanking
-        title="🏆 园区核心指标排行"
+        title="园区核心指标排行"
         tabs={[
           { key: 'signAmount', label: '签约金额' },
           { key: 'startProject', label: '开工开业' },
@@ -593,7 +593,7 @@ function PerfSection() {
 
       {/* 区属国企指标排行 */}
       <FullRanking
-        title="🏢 区属国企指标排行"
+        title="区属国企指标排行"
         tabs={[
           { key: 'dueDiligence', label: '尽调' },
           { key: 'subscriptionAmount', label: '认缴' },
@@ -609,7 +609,7 @@ function PerfSection() {
 
       {/* 部门考核排行 */}
       <FullRanking
-        title="📊 部门考核排行"
+        title="部门考核排行"
         tabs={[{ key: 'total', label: '总成果' }]}
         activeTab="total"
         onChange={() => {}}
@@ -624,7 +624,7 @@ function PerfSection() {
 
       {/* 园区活动排行 */}
       <FullRanking
-        title="🎯 园区活动排行"
+        title="园区活动排行"
         tabs={[{ key: 'event', label: '活动场次' }]}
         activeTab="event"
         onChange={() => {}}

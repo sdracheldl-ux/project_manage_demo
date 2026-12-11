@@ -36,11 +36,11 @@ function quickRange(key) {
   return { ...ALL_RANGE }
 }
 
-function Section({ title, icon, description, children }) {
+function Section({ title, description, children }) {
   return (
     <Card
       className="h5-clue-card" role="region" aria-label={title}
-      title={<h2 className="h5-clue-title"><span aria-hidden="true">{icon}</span> {title}</h2>}
+      title={<h2 className="h5-clue-title">{title}</h2>}
       styles={{ body: { padding: '0 14px 4px' }, header: { fontSize: 15, padding: '0 14px', minHeight: 44, fontWeight: 700 } }}
     >
       {description && <p className="h5-clue-description">{description}</p>}
@@ -186,7 +186,7 @@ export default function DashboardClueH5() {
         <span className="h5-clue-filter-action"><FilterOutlined />筛选</span>
       </button>
 
-      <Section title="线索转化漏斗" icon="🎯" description="统计区间内新增线索的后续转化情况">
+      <Section title="线索转化漏斗" description="统计区间内新增线索的后续转化情况">
         <div className="h5-clue-types" role="group" aria-label="漏斗线索类型">
           {['全部', '驻外', '活动', '日常'].map((item) => (
             <button key={item} aria-pressed={type === item} onClick={() => setType(item)}>{item}</button>
@@ -213,7 +213,7 @@ export default function DashboardClueH5() {
         </div>
       </Section>
 
-      <Section title="线索来源类型分析" icon="📊" description="区间内新增线索的来源数量及占比">
+      <Section title="线索来源类型分析" description="区间内新增线索的来源数量及占比">
         {!periodList.length ? <EmptyState /> : (
           <>
             <ReactECharts option={sourceOption} notMerge style={{ height: 210 }} />
@@ -230,16 +230,16 @@ export default function DashboardClueH5() {
         )}
       </Section>
 
-      <Section title="驻外小组排名" icon="🏆" description="按区间内新增线索数由高到低排名">
+      <Section title="驻外小组排名" description="按区间内新增线索数由高到低排名">
         <Ranking rows={teams} emptyText="区间内暂无驻外新增线索" />
       </Section>
-      <Section title="活动线索 TOP3" icon="🎯" description="按区间内活动新增线索数取前 3 名">
+      <Section title="活动线索 TOP3" description="按区间内活动新增线索数取前 3 名">
         <Ranking rows={activities} nameKey="activity" emptyText="区间内暂无活动新增线索" />
       </Section>
-      <Section title="产业类别分布 TOP8" icon="🏢" description="按区间内新增线索的产业类别计数">
+      <Section title="产业类别分布 TOP8" description="按区间内新增线索的产业类别计数">
         <Distribution rows={industries} color={BLUE} />
       </Section>
-      <Section title="来源地分布 TOP8" icon="📍" description="按区间内新增线索的企业所在城市计数">
+      <Section title="来源地分布 TOP8" description="按区间内新增线索的企业所在城市计数">
         <Distribution rows={areas} color="#13c2c2" />
       </Section>
 

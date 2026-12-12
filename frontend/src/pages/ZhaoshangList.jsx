@@ -33,7 +33,9 @@ const ACTIVITY_SEEDS = [
     clueCount: 12,
     transferredCount: 2,
     qianyueCount: 1,
+    qianyueAmount: 5.5, // 历史转化金额（亿元，演示用）
     luodiCount: 0,
+    luodiAmount: 0,
   },
   {
     id: 'zs-act-2',
@@ -46,7 +48,9 @@ const ACTIVITY_SEEDS = [
     clueCount: 18,
     transferredCount: 3,
     qianyueCount: 2,
+    qianyueAmount: 8.8,
     luodiCount: 1,
+    luodiAmount: 5.6,
   },
   {
     id: 'zs-act-3',
@@ -59,7 +63,9 @@ const ACTIVITY_SEEDS = [
     clueCount: 8,
     transferredCount: 0,
     qianyueCount: 0,
+    qianyueAmount: 0,
     luodiCount: 0,
+    luodiAmount: 0,
   },
   {
     id: 'zs-act-4',
@@ -72,7 +78,9 @@ const ACTIVITY_SEEDS = [
     clueCount: 10,
     transferredCount: 1,
     qianyueCount: 0,
+    qianyueAmount: 0,
     luodiCount: 0,
+    luodiAmount: 0,
   },
 ]
 
@@ -156,7 +164,9 @@ export default function ZhaoshangList() {
           clueCount: 0,
           transferredCount: 0,
           qianyueCount: 0,
+          qianyueAmount: 0,
           luodiCount: 0,
+          luodiAmount: 0,
         }
         setList(prev => [newActivity, ...prev])
         message.success('活动已新增')
@@ -277,15 +287,17 @@ export default function ZhaoshangList() {
     const transferredTotal = filteredList.reduce((s, a) => s + (a.transferredCount || 0), 0)
     const qianyueTotal = filteredList.reduce((s, a) => s + (a.qianyueCount || 0), 0)
     const luodiTotal = filteredList.reduce((s, a) => s + (a.luodiCount || 0), 0)
+    const qianyueAmount = Number(filteredList.reduce((s, a) => s + (a.qianyueAmount || 0), 0).toFixed(2))
+    const luodiAmount = Number(filteredList.reduce((s, a) => s + (a.luodiAmount || 0), 0).toFixed(2))
     // 签约转化率 = 转签约总数 ÷ 线索总数（线索总数为 0 时省略该分句）
     const qianyueRate = clueTotal ? Math.round((qianyueTotal / clueTotal) * 100) : null
-    return { actTotal, clueTotal, enterpriseTotal, transferredTotal, qianyueTotal, luodiTotal, qianyueRate }
+    return { actTotal, clueTotal, enterpriseTotal, transferredTotal, qianyueTotal, luodiTotal, qianyueAmount, luodiAmount, qianyueRate }
   }, [filteredList])
 
   const summaryNode = (
     <AiSummaryBar>
       当前共收录招商活动{hl(summary.actTotal)}场，累计获取线索{hl(summary.clueTotal)}条，覆盖对接企业{hl(summary.enterpriseTotal)}家；
-      累计转化在谈{hl(summary.transferredTotal)}个，签约{hl(summary.qianyueTotal)}个、落地{hl(summary.luodiTotal)}个
+      累计转化在谈{hl(summary.transferredTotal)}个，签约{hl(summary.qianyueTotal)}个（金额{hl(`${summary.qianyueAmount} 亿元`)}）、落地{hl(summary.luodiTotal)}个（金额{hl(`${summary.luodiAmount} 亿元`)}）
       {summary.qianyueRate !== null && <span>，签约转化率{hl(`${summary.qianyueRate}%`)}</span>}。
     </AiSummaryBar>
   )

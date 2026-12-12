@@ -32,7 +32,7 @@ const CURRENT_USER_ORG = '半导体组'
 
 // 分派对象：本组成员
 const GROUP_MEMBERS = ['李俊', '赵倩', '吴桐', '刘畅', '林悦', '王梓']
-// 分派对象：投促局招商小组副局长（各招商小组组长）
+// 副局长名录：下拉仅展示当前登录人所属小组的副局长
 const GROUP_LEADS = [
   '半导体组·容伟',
   '化合物半导体组·周玲玲',
@@ -49,7 +49,7 @@ const PARK_OPTIONS = [
 // 分派对象分组选项（与列表页/详情页一致）
 const DISTRIBUTE_TARGET_GROUPS = [
   { label: '本组成员', options: GROUP_MEMBERS.map(g => ({ label: g, value: g })) },
-  { label: '投促局招商小组副局长', options: GROUP_LEADS.map(g => ({ label: g, value: g })) },
+  { label: '投促局招商小组副局长', options: GROUP_LEADS.filter(g => g.startsWith(`${CURRENT_USER_ORG}·`)).map(g => ({ label: g, value: g })) },
   { label: '园区', options: PARK_OPTIONS.map(p => ({ label: p, value: p })) },
 ]
 

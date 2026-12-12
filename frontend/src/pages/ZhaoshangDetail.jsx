@@ -29,13 +29,16 @@ const actionLinkStyle = { color: '#1677ff', display: 'inline-flex', alignItems: 
 // 线索状态样式：待分派（灰）/ 跟进中（蓝）/ 无效（红）；已转化已移出列表不展示
 const CLUE_STATUS_TAG_COLOR = { '待分派': 'default', '跟进中': 'blue', '无效': 'red' }
 
-// 分派对象（本组成员 + 投促局招商小组副局长 + 园区）
+// 当前登录人所属小组（demo 设定，与招商活动列表的当前单位一致）
+const CURRENT_USER_ORG = '半导体组'
+
+// 分派对象（本组成员 + 本组招商小组副局长 + 园区）
 const GROUP_LEADS = ['半导体组·容伟', '化合物半导体组·周玲玲', '人工智能组·余萌', '智能终端组·汪超', '生命健康组·黄琳']
 const GROUP_MEMBERS = ['李俊', '赵倩', '吴桐', '刘畅', '林悦', '王梓']
 const PARK_OPTIONS = ['未来科技城', '光谷生物城', '光谷中心城', '东湖综合保税区', '光电园', '服务业园', '智造园', '中华园']
 const DISTRIBUTE_TARGET_GROUPS = [
   { label: '本组成员', options: GROUP_MEMBERS.map(g => ({ label: g, value: g })) },
-  { label: '投促局招商小组副局长', options: GROUP_LEADS.map(g => ({ label: g, value: g })) },
+  { label: '投促局招商小组副局长', options: GROUP_LEADS.filter(g => g.startsWith(`${CURRENT_USER_ORG}·`)).map(g => ({ label: g, value: g })) },
   { label: '园区', options: PARK_OPTIONS.map(p => ({ label: p, value: p })) },
 ]
 

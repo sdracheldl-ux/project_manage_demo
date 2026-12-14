@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.14-938ec0b",
-  "source_commit": "938ec0b",
+  "version": "2026.12.14-de66332",
+  "source_commit": "de66332",
   "release_date": "2026-12-14",
   "entrypoints": {
     "web": "#/dashboard/project",

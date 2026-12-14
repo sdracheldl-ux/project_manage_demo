@@ -401,10 +401,10 @@ export default function DashboardClue() {
         </Col>
       </Row>
 
-      {/* ===== 产业类别分布 + 来源地分布（区间队列） ===== */}
+      {/* ===== 行业类别分布 + 来源地分布（区间队列） ===== */}
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} lg={12}>
-          <Card title={cardTitle('产业类别分布 TOP8', '区间队列口径（随统计区间变化）；按区间内新增线索产业类别计数 TOP8')} styles={{ body: { padding: 8 } }} style={{ borderRadius: 8, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
+          <Card title={cardTitle('行业类别分布 TOP8', '区间队列口径（随统计区间变化）；按区间内新增线索行业类别计数 TOP8')} styles={{ body: { padding: 8 } }} style={{ borderRadius: 8, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
             {!periodList.length ? distEmpty(260) : <ReactECharts option={hBarOption(industryRows, BLUE, '条')} notMerge style={{ height: 260 }} />}
           </Card>
         </Col>

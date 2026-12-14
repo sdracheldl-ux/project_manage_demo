@@ -236,7 +236,7 @@ export default function DashboardClueH5() {
       <Section title="活动线索 TOP3" description="按区间内活动新增线索数取前 3 名">
         <Ranking rows={activities} nameKey="activity" emptyText="区间内暂无活动新增线索" />
       </Section>
-      <Section title="产业类别分布 TOP8" description="按区间内新增线索的产业类别计数">
+      <Section title="行业类别分布 TOP8" description="按区间内新增线索的行业类别计数">
         <Distribution rows={industries} color={BLUE} />
       </Section>
       <Section title="来源地分布 TOP8" description="按区间内新增线索的企业所在城市计数">

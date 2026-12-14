@@ -366,7 +366,7 @@ function PerfSection() {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 24 }}>
-        <PMetricBox title="亿元项目数" value={displayTotals.billionProjects} unit="个" color={COLORS.primary} />
+        <PMetricBox title="签约项目数" value={displayTotals.billionProjects} unit="个" color={COLORS.primary} />
         <PMetricBox title="签约额" value={displayTotals.signAmount} unit="亿元" color={COLORS.primary} />
         <PMetricBox title="开工数" value={displayTotals.startCount} unit="个" color="#faad14" />
       </div>

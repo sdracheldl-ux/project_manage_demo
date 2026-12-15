@@ -34,6 +34,8 @@ import {
   GiftOutlined,
   AimOutlined,
   FileSearchOutlined,
+  LockOutlined,
+  PoweroffOutlined,
 } from '@ant-design/icons'
 import { useViewRole, useMessages } from '../store/viewStore'
 import { VIEW_ROLES } from '../constants/assignConfig'
@@ -149,6 +151,7 @@ const breadcrumbMap = {
   '/system/overdue': ['系统管理', '超期设置'],
   '/system/notice': ['系统管理', '消息通知'],
   '/system/profile': ['系统管理', '个人中心'],
+  '/system/password': ['个人中心', '修改密码'],
 }
 
 // 园区账号判断（与 DashboardProject 的 ROLE_PARK_MAP 一致）：deptName 命中即视为园区账号
@@ -232,11 +235,15 @@ export default function MainLayout() {
   }))
 
   const userMenuItems = [
-    { key: 'profile', icon: <UserOutlined />, label: '个人中心' },
+    { key: 'profile', icon: <UserOutlined />, label: '个人信息' },
+    { key: 'password', icon: <LockOutlined />, label: '修改密码' },
+    { key: 'logout', icon: <PoweroffOutlined />, label: '退出登录' },
   ]
 
   const handleUserMenuClick = ({ key }) => {
     if (key === 'profile') navigate('/system/profile')
+    if (key === 'password') navigate('/system/password')
+    if (key === 'logout') navigate('/signed-out')
   }
 
   const getMenuKey = (path) => {
@@ -387,11 +394,11 @@ export default function MainLayout() {
                 />
               </Badge>
             </span>
-            <Dropdown menu={{ items: userMenuItems, onClick: handleUserMenuClick }} placement="bottomRight">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+            <Dropdown menu={{ items: userMenuItems, onClick: handleUserMenuClick }} trigger={['click']} placement="bottomRight">
+              <button type="button" aria-label="个人菜单" style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', border: 0, background: 'transparent', padding: '4px 0', font: 'inherit' }}>
                 <Avatar size="small" icon={<UserOutlined />} style={{ background: role.isSponsor ? '#1677ff' : '#fa8c16' }} />
                 <span style={{ fontSize: 13, color: '#333' }}>{role.userName}</span>
-              </div>
+              </button>
             </Dropdown>
           </div>
         </Header>

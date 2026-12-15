@@ -9,12 +9,14 @@ import {
   Form,
   message,
   Alert,
+  Space,
 } from 'antd'
 import {
   SearchOutlined,
   ReloadOutlined,
   TeamOutlined,
   InfoCircleOutlined,
+  KeyOutlined,
 } from '@ant-design/icons'
 
 const ROLE_OPTIONS = [
@@ -27,7 +29,7 @@ const ROLE_OPTIONS = [
 
 const ROLE_FILTER_OPTIONS = [{ label: '全部角色', value: '' }, ...ROLE_OPTIONS]
 
-// 账号由OA系统统一提供，本系统仅支持绑定角色
+// 账号由OA系统统一提供；绑定角色和重置密码为本地演示交互。
 const MOCK_DATA = [
   { key: 1, username: 'admin', name: '系统管理员', department: '区投促局', role: 'admin', status: 'enabled', createdAt: '2025-01-10 09:00:00' },
   { key: 2, username: 'zhangwei', name: '张伟', department: '区投促局', role: 'district_bureau', status: 'enabled', createdAt: '2025-02-15 14:30:00' },
@@ -93,6 +95,19 @@ export default function Account() {
     })
   }
 
+  const handleResetPassword = (record) => {
+    Modal.confirm({
+      title: '初始化密码确认',
+      content: `确定将账号「${record.name}（${record.username}）」的密码重置为初始化密码吗？`,
+      okText: '确认重置',
+      cancelText: '取消',
+      onOk: () => {
+        // 仅本地原型交互，不生成、保存或发送真实密码。
+        message.success(`账号「${record.name}（${record.username}）」密码已重置`)
+      },
+    })
+  }
+
   const columns = [
     { title: '用户名', dataIndex: 'username', key: 'username', width: 130 },
     { title: '姓名', dataIndex: 'name', key: 'name', width: 110 },
@@ -109,11 +124,12 @@ export default function Account() {
     },
     { title: '创建时间', dataIndex: 'createdAt', key: 'createdAt', width: 180, align: 'center' },
     {
-      title: '操作', key: 'action', width: 140, align: 'center', fixed: 'right',
+      title: '操作', key: 'action', width: 240, align: 'center', fixed: 'right',
       render: (_, record) => (
-        <span className="action-link" onClick={() => handleBind(record)}>
-          <TeamOutlined /> 绑定角色
-        </span>
+        <Space size={16}>
+          <Button type="link" size="small" icon={<TeamOutlined />} style={{ padding: 0 }} onClick={() => handleBind(record)}>绑定角色</Button>
+          <Button type="link" size="small" icon={<KeyOutlined />} style={{ padding: 0 }} onClick={() => handleResetPassword(record)}>重置密码</Button>
+        </Space>
       ),
     },
   ]
@@ -150,7 +166,7 @@ export default function Account() {
           </div>
         </div>
         <Alert
-          message="账号由OA系统统一提供并同步，本系统不支持新增、编辑、删除及启用/停用操作，仅支持为账号绑定平台角色。"
+          message="账号由OA系统统一提供并同步，本系统不支持新增、编辑、删除及启用/停用操作，支持绑定平台角色和重置平台登录密码。"
           type="info"
           showIcon
           icon={<InfoCircleOutlined />}
@@ -161,6 +177,7 @@ export default function Account() {
           dataSource={pageData}
           rowKey="key"
           size="middle"
+          scroll={{ x: 1120 }}
           pagination={{
             ...pagination,
             total: filteredData.length,

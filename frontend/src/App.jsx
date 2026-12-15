@@ -35,6 +35,8 @@ import Field from './pages/system/Field'
 import Overdue from './pages/system/Overdue'
 import Notice from './pages/system/Notice'
 import Profile from './pages/system/Profile'
+import ChangePassword from './pages/system/ChangePassword'
+import SignedOut from './pages/system/SignedOut'
 import DashboardH5 from './pages/DashboardH5'
 import EnterpriseSearch from './pages/EnterpriseSearch'
 import EnterpriseDetail from './pages/enterprise/EnterpriseDetail'
@@ -49,6 +51,7 @@ function App() {
     <Routes>
       {/* H5 移动端页面（无侧边栏布局） */}
       <Route path="/h5/dashboard" element={<DashboardH5 />} />
+      <Route path="/signed-out" element={<SignedOut />} />
 
       <Route path="/" element={<MainLayout />}>
         <Route index element={<Navigate to="/project/zaitan" replace />} />
@@ -96,6 +99,7 @@ function App() {
         <Route path="system/overdue" element={<Overdue />} />
         <Route path="system/notice" element={<Notice />} />
         <Route path="system/profile" element={<Profile />} />
+        <Route path="system/password" element={<ChangePassword />} />
       </Route>
     </Routes>
   )

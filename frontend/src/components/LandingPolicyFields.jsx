@@ -37,7 +37,7 @@ export default function LandingPolicyFields({ form, initialId }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 32 }}>
           <span style={nameCol}>重大专项</span>
           <Form.Item name="specialId" style={{ flex: 1, minWidth: 0, marginBottom: 0 }} wrapperCol={{ span: 24 }}>
-            <Select showSearch optionFilterProp="label" allowClear placeholder="请选择重大专项（选填）"
+            <Select showSearch optionFilterProp="label" allowClear placeholder="请选择"
               options={active} notFoundContent="暂无匹配的已启用专项"
               labelRender={({ value, label }) => old && value === old.id ? old.name + '（已停用）' : label} />
           </Form.Item>
@@ -52,7 +52,7 @@ export default function LandingPolicyFields({ form, initialId }) {
                   {idx === 0 ? <span style={nameCol}>普惠政策</span> : <span style={nameCol} />}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
                     <Form.Item {...rest} name={name} wrapperCol={{ span: 24 }} style={{ flex: 1, marginBottom: 0 }}>
-                      <Input placeholder="请输入普惠政策名称（选填，可添加多条）" allowClear />
+                      <Input placeholder="请输入普惠政策名称，可添加多条" allowClear />
                     </Form.Item>
                     {fields.length > 1 && (
                       <Button type="text" danger icon={<MinusCircleOutlined />} onClick={() => remove(name)} />

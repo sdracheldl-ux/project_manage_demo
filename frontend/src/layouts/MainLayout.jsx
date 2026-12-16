@@ -7,6 +7,7 @@ import {
   BarChartOutlined,
   DashboardOutlined,
   SettingOutlined,
+  ControlOutlined,
   UserOutlined,
   BellOutlined,
   SearchOutlined,
@@ -106,7 +107,7 @@ const menuItems = [
     children: [
       { key: '/system/account', icon: <UsergroupAddOutlined />, label: '账号管理' },
       { key: '/system/role', icon: <SafetyCertificateOutlined />, label: '角色管理' },
-      { key: 'business-config', icon: <SettingOutlined />, label: '业务配置', children: [
+      { key: 'business-config', icon: <ControlOutlined />, label: '业务配置', children: [
         { key: '/system/policy', label: '政策配置' },
       ] },
       { key: '/system/log', icon: <FileProtectOutlined />, label: '日志管理' },

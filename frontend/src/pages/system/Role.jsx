@@ -1,4 +1,4 @@
-import { policyActions, policyKeys, saveRoles, usePolicies } from '../../store/policies'
+import { showBusinessConfig, policyActions, policyKeys, saveRoles, usePolicies } from '../../store/policies'
 import { useViewRole } from '../../store/viewStore'
 import { useState, useMemo } from 'react'
 import {
@@ -57,9 +57,9 @@ const PERMISSION_TREE = [
     children: [
       { title: '账号管理', key: 'sys_account' },
       { title: '角色管理', key: 'sys_role' },
-      { title: '业务配置', key: 'business_config', children: [
+      ...(showBusinessConfig ? [{ title: '业务配置', key: 'business_config', children: [
         { title: '政策配置', key: 'policy_config', children: policyActions },
-      ] },
+      ] }] : []),
       { title: '日志管理', key: 'sys_log' },
       { title: '字段管理', key: 'sys_field' },
       { title: '超期设置', key: 'sys_overdue' },
@@ -152,12 +152,13 @@ export default function Role() {
 
   const handlePermModalOk = () => {
     if (!role.isSponsor) return
-    if (!checkedKeys.includes('policy_view') && checkedKeys.some(k => policyKeys.includes(k))) {
+    if (showBusinessConfig && !checkedKeys.includes('policy_view') && checkedKeys.some(k => policyKeys.includes(k))) {
       message.warning('请同时勾选政策配置的查看权限')
       return
     }
     setData(prev => prev.map(item =>
-      item.key === permRecord.key ? { ...item, permissions: checkedKeys } : item
+      item.key === permRecord.key ? { ...item, permissions: showBusinessConfig ? checkedKeys
+        : [...new Set([...checkedKeys, ...item.permissions.filter(k => policyKeys.includes(k))])] } : item
     ))
     message.success('权限配置已保存')
     setPermModalOpen(false)

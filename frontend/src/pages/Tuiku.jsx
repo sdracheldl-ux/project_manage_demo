@@ -118,7 +118,7 @@ export function buildTuikuList() {
       sourceArea: '-',
       industryCategory: '-',
       industryType: '-',
-      investorEntity: '-',
+      investorEntity: source?.['投资主体'] || '-',
       investAmount: 0,
       ...archiveUnits(source || {}, mockData.qianyue.indexOf(source)),
       enterpriseNature: '-',

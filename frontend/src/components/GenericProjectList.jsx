@@ -1,3 +1,4 @@
+import { matchesProjectOrInvestor } from '../utils/projectSearch'
 import { useState, useMemo } from 'react'
 import {
   Table, Button, Input, Select, DatePicker, Space, Tag, Tooltip, Popover, Checkbox,
@@ -64,9 +65,13 @@ export default function GenericProjectList({
     return String(v).split(/[、,，]/).map((s) => s.trim()).filter(Boolean)
   }
 
+  const searchInvestor = ['qianyue', 'luodi', 'tuiku'].includes(stage)
   const filteredData = useMemo(() => {
     return data.filter(r => {
-      if (filters.projectName && !(r.projectName || r['项目名称'] || '').includes(filters.projectName)) return false
+      const name = r.projectName || r['项目名称'] || ''
+      if (searchInvestor) {
+        if (!matchesProjectOrInvestor(filters.projectName, name, r.investorEntity, r._raw?.['投资主体'])) return false
+      } else if (filters.projectName && !name.includes(filters.projectName)) return false
       // 附加筛选项：对 extraFilters / topFilters 定义 key/dataIndex 的真实过滤
       for (const f of [...(extraFilters || []), ...(topFilters || [])]) {
         const sel = filters[f.key]
@@ -84,7 +89,7 @@ export default function GenericProjectList({
       }
       return true
     })
-  }, [data, filters, extraFilters])
+  }, [data, filters, extraFilters, searchInvestor])
 
   const pageData = useMemo(() => {
     const start = (pagination.current - 1) * pagination.pageSize
@@ -207,9 +212,15 @@ export default function GenericProjectList({
       {headerSlot}
       <div className="filter-bar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <Input style={{ width: fw }} placeholder="项目名称"
+          <Input style={{ width: searchInvestor ? 190 : fw }} placeholder={searchInvestor ? '项目/投资主体名称' : '项目名称'}
             prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
-            value={filters.projectName} onChange={(e) => setFilters({ ...filters, projectName: e.target.value })} allowClear />
+            value={filters.projectName} allowClear
+            onChange={e => {
+              setFilters({ ...filters, projectName: e.target.value })
+              setPagination(p => ({ ...p, current: 1 }))
+            }}
+            onPressEnter={handleSearch}
+          />
           <Select placeholder="产业类别" {...selectCommon} style={{ width: fw }}
             value={filters.category} onChange={(v) => setFilters({ ...filters, category: v })}
             options={industryCategoryOptions} />

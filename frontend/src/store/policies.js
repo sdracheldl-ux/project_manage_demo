@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import dayjs from 'dayjs'
 
+export const showBusinessConfig = false
 export const policyTypes = ['一企一策', '重大专项', '普惠政策'].map(value => ({ value, label: value }))
 export const policyActions = [
   { key: 'policy_view', title: '查看' },
@@ -77,17 +78,17 @@ export function specialOptions(items, includeInactive = false) {
 }
 
 export function landingPolicy(values) {
-  // policyTypes 不再由勾选产生：按 specialId/benefits 是否有值自动派生（一企一策由 onePolicy 推导）
-  const specialId = values.specialId || null
-  const benefits = (values.benefits || []).map(v => (v || '').trim()).filter(Boolean)
+  const clean = names => (names || []).map(v => v?.trim()).filter(Boolean)
+  const specials = clean(values.specials)
+  const benefits = clean(values.benefits)
   const types = [
-    ...(specialId ? ['重大专项'] : []),
+    ...(specials.length ? ['重大专项'] : []),
     ...(benefits.length ? ['普惠政策'] : []),
   ]
   return {
     policyTypes: values.onePolicy === '是' ? ['一企一策', ...types] : types,
     onePolicy: values.onePolicy,
-    specialId,
+    specials,
     benefits,
   }
 }
@@ -99,5 +100,11 @@ export function saveLanding(id, values) {
 }
 
 export function landingRow(raw) {
-  return { ...raw, ...state.edits[raw.id] }
+  const row = { ...raw, ...state.edits[raw.id] }
+  // 旧版记录保存专项编号，首次编辑时按名称回显，清空后不再回填。
+  if (!row.specials && row.specialId) {
+    const old = state.items.find(item => item.id === row.specialId)
+    if (old) row.specials = [old.name]
+  }
+  return row
 }

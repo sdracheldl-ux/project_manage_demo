@@ -1,3 +1,4 @@
+import { matchesProjectOrInvestor } from '../utils/projectSearch'
 import { assignedProjects, addNegotiation, negotiations, saveUnits, projectAssignments, saveAssignments, createAssignments, negotiationUnits, signProject } from '../store/projectUnits'
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -330,7 +331,7 @@ export default function Zaitan() {
     return data.filter(r => {
       // 接收方视角：只展示分派给自己的项目
       if (allowedProjectIds && !allowedProjectIds.has(String(r.key))) return false
-      if (filters.projectName && !r.projectName.includes(filters.projectName)) return false
+      if (!matchesProjectOrInvestor(filters.projectName, r.projectName, r.investorEntity)) return false
       if (filters.industryType && r.industryType !== filters.industryType) return false
       if (filters.category && r.industryCategory !== filters.category) return false
       if (filters.domesticForeign && r.domesticForeign !== filters.domesticForeign) return false
@@ -597,13 +598,14 @@ export default function Zaitan() {
       {/* 筛选区域 */}
       <div className="filter-bar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <Input
-            style={{ width: fw }}
-            placeholder="项目名称"
+          <Input style={{ width: 190 }} placeholder="项目/投资主体名称"
             prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
-            value={filters.projectName}
-            onChange={(e) => setFilters({ ...filters, projectName: e.target.value })}
-            allowClear
+            value={filters.projectName} allowClear
+            onChange={e => {
+              setFilters({ ...filters, projectName: e.target.value })
+              setPagination(p => ({ ...p, current: 1 }))
+            }}
+            onPressEnter={handleSearch}
           />
           <Select placeholder="项目分类" {...selectCommon} style={{ width: fw }}
             value={filters.projectCategory} onChange={(v) => setFilters({ ...filters, projectCategory: v, currentNode: undefined })}

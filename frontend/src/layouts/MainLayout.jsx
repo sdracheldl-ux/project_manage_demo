@@ -1,4 +1,4 @@
-import { usePolicyAccess } from '../store/policies'
+import { showBusinessConfig, usePolicyAccess } from '../store/policies'
 import { useState, useMemo } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { Layout, Menu, Avatar, Dropdown, Breadcrumb, Badge, message, Button, Segmented, Select } from 'antd'
@@ -186,7 +186,7 @@ export default function MainLayout() {
 
   // 园区账号不展示「线索统计」菜单（线索统计无园区维度，仅投促局/驻外办/全区口径）
   const isPark = !!ROLE_PARK_MAP[role?.deptName]
-  const showPolicy = usePolicyAccess(role)('view')
+  const showPolicy = usePolicyAccess(role)('view') && showBusinessConfig
   const visibleMenuItems = useMemo(() => menuItems.map(m => {
     if (isPark && m.key === 'dashboard') return { ...m, children: m.children.filter(c => c.key !== '/dashboard/clue') }
     if (!showPolicy && m.key === 'system') return { ...m, children: m.children.filter(c => c.key !== 'business-config') }

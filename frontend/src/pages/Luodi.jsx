@@ -69,7 +69,7 @@ export default function Luodi() {
       startDate: formatDate(item['开工/业时间']),
       policyTypes: item.policyTypes,
       benefits: item.benefits,
-      specialId: item.specialId,
+      specials: item.specials,
       ...archiveUnits(item, mockData.luodi.findIndex(row => row.id === item.id)),
       _raw: item,
     }))

@@ -1,3 +1,4 @@
+import { matchesProjectOrInvestor } from '../utils/projectSearch'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Table, Tag, Space, Select, Tooltip, Button, Input } from 'antd'
@@ -41,6 +42,7 @@ export default function Yanpan() {
     const yanpanRecords = [
       {
         id: 'yp-001',
+        cityProjectCode: 'SJ-2026-0012',
         newProjectId: 'new-001',
         existingProjectId: 1,
         newProjectName: '人工智能药物研发平台',
@@ -60,6 +62,7 @@ export default function Yanpan() {
       },
       {
         id: 'yp-006',
+        cityProjectCode: 'SJ-2026-0035',
         newProjectId: 'new-006',
         existingProjectId: 3,
         newProjectName: '化合物半导体材料研发生产基地',
@@ -169,16 +172,10 @@ export default function Yanpan() {
       if (filters.status && item.status !== filters.status) return false
       if (filters.level && item.conflictLevel !== filters.level) return false
       if (filters.stage && item.newStage !== filters.stage) return false
-      if (searchKeyword && searchKeyword.trim()) {
-        const kw = searchKeyword.trim().toLowerCase()
-        const matchFields = [
-          item.newProjectName,
-          item.existingProjectName,
-          item.investorEntity,
-        ].map(v => (v || '').toLowerCase())
-        if (!matchFields.some(f => f.includes(kw))) return false
-      }
-      return true
+      return matchesProjectOrInvestor(searchKeyword,
+        item.cityProjectCode, item.newData?.cityProjectCode, item.existingData?.cityProjectCode,
+        item.newProjectName, item.existingProjectName, item.investorEntity,
+        item.newData?.investorEntity, item.existingData?.investorEntity)
     })
   }, [dataList, filters, searchKeyword])
 
@@ -355,7 +352,7 @@ export default function Yanpan() {
       </div>
 
       {/* 筛选栏 */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: 16, alignItems: 'center' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 16, alignItems: 'center' }}>
         <span style={{ fontSize: 14, color: '#595959' }}>筛选：</span>
         <Select
           placeholder="处理状态"
@@ -390,9 +387,9 @@ export default function Yanpan() {
           ]}
         />
         <Input
-          placeholder="搜索项目名称/编码"
+          placeholder="项目名称/编码/投资主体"
           allowClear
-          style={{ width: 200 }}
+          style={{ width: 220 }}
           prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
           value={searchKeyword}
           onChange={(e) => setSearchKeyword(e.target.value)}

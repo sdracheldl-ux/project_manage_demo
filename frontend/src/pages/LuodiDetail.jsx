@@ -1,4 +1,4 @@
-import { landingRow, saveLanding, specialOptions, usePolicies } from '../store/policies'
+import { landingRow, saveLanding } from '../store/policies'
 import { PolicyTags } from '../components/LandingPolicyFields'
 import { archiveUnits, landedRows } from '../store/projectUnits'
 import { useState, useMemo } from 'react'
@@ -60,7 +60,6 @@ export default function LuodiDetail() {
   const navigate = useNavigate()
   const { role, isSponsor, myDeptKey } = useViewRole()
 
-  const { items } = usePolicies()
   const [project, setProject] = useState(() => {
     const rawIndex = mockData.luodi.findIndex(i => String(i.id) === String(id))
     const item = landingRow(landedRows.get(id) || mockData.luodi[rawIndex] || mockData.luodi[0])
@@ -123,7 +122,6 @@ export default function LuodiDetail() {
 
   const [activeTab, setActiveTab] = useState('basic')
   const [editModalVisible, setEditModalVisible] = useState(false)
-  const specialName = specialOptions(items, true).find(p => p.value === project._raw.specialId)?.label
   const [aiVisible, setAiVisible] = useState(false)
 
   // 进展列表（只读历史进展：落地为最终阶段，不再新增进展，仅保留各阶段历史记录与系统事件）
@@ -387,7 +385,9 @@ export default function LuodiDetail() {
                   <Descriptions.Item label="开工/开业时间">{emptyTag(project.startWorkDate)}</Descriptions.Item>
                   <Descriptions.Item label="落地政策" span={3}><PolicyTags types={project._raw.policyTypes} /></Descriptions.Item>
                   <Descriptions.Item label="一企一策">{project._raw.onePolicy ?? (project._raw.policyTypes?.includes('一企一策') ? '是' : '-')}</Descriptions.Item>
-                  {project._raw.specialId && <Descriptions.Item label="重大专项" span={3}>{specialName || '-'}</Descriptions.Item>}
+                  {!!project._raw.specials?.length && <Descriptions.Item label="重大专项" span={3}>
+                    <Space direction="vertical" size={2}>{project._raw.specials.map((name, i) => <span key={i}>{i + 1}. {name}</span>)}</Space>
+                  </Descriptions.Item>}
                   {!!project._raw.benefits?.length && <Descriptions.Item label="普惠政策" span={3}>
                     <Space direction="vertical" size={2}>{project._raw.benefits.map((name, i) => <span key={i}>{i + 1}. {name}</span>)}</Space>
                   </Descriptions.Item>}

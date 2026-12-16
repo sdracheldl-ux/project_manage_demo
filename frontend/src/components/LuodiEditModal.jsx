@@ -46,7 +46,7 @@ export default function LuodiEditModal({ open, projectData, onCancel, onOk }) {
       const fv = projectData._formValues || {}
       form.setFieldsValue({
         onePolicy: projectData.onePolicy ?? (projectData.policyTypes?.includes('一企一策') ? '是' : undefined),
-        specialId: projectData.specialId,
+        specials: projectData.specials?.length ? [...projectData.specials] : [''],
         benefits: projectData.benefits?.length ? [...projectData.benefits] : [''],
         // 带出已填写的开工信息（编辑持久化值优先，mock 原始字段兜底）
         startWorkType: clean(fv.startWorkType ?? projectData.startWorkType ?? projectData['开工开业类型']),
@@ -118,7 +118,7 @@ export default function LuodiEditModal({ open, projectData, onCancel, onOk }) {
             </Form.Item>
           </Col>
         </Row>
-        <LandingPolicyFields form={form} initialId={projectData?.specialId} />
+        <LandingPolicyFields form={form} />
       </Form>
     </Modal>
   )

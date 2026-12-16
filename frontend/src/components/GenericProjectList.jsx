@@ -75,6 +75,10 @@ export default function GenericProjectList({
         const idx = f.dataIndex || f.dataKey || f.key
         const raw = idx ? r[idx] : undefined
         const rowHits = toArr(raw)
+        if (f.match === 'contains') {
+          if (sel.trim() && !rowHits.some(value => value.includes(sel.trim()))) return false
+          continue
+        }
         const sels = Array.isArray(sel) ? sel : [sel]
         if (!sels.some((s) => rowHits.includes(s))) return false
       }
@@ -262,7 +266,7 @@ export default function GenericProjectList({
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
             {extraFilters.map(f => {
               if (f.type === 'input') {
-                return <Input key={f.key} style={{ width: f.width || fw }} placeholder={f.placeholder || f.label} suffix={f.suffix}
+                return <Input key={f.key} allowClear={f.match === 'contains'} style={{ width: f.width || fw }} placeholder={f.placeholder || f.label} suffix={f.suffix}
                   value={filters[f.key] || ''} onChange={(e) => setFilters({ ...filters, [f.key]: e.target.value })} />
               }
               if (f.type === 'dateRange') {
@@ -270,7 +274,7 @@ export default function GenericProjectList({
                   placeholder={f.placeholder || ['开始日期', '结束日期']}
                   onChange={(v) => setFilters({ ...filters, [f.key]: v })} />
               }
-              return <Select key={f.key} placeholder={f.label} {...selectCommon}
+              return <Select key={f.key} placeholder={f.label} {...selectCommon} optionFilterProp={f.optionFilterProp}
                 mode={f.multiple ? 'multiple' : undefined}
                 options={f.options}
                 showSearch

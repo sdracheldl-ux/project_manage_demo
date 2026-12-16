@@ -1,3 +1,5 @@
+import { plans, movedPlans, planUnits, unitFields, saveUnits } from '../store/projectUnits'
+import ProjectUnitFields from '../components/ProjectUnitFields'
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
@@ -14,7 +16,7 @@ import TransferToZaitanModal from '../components/TransferToZaitanModal'
 import ProgressTimeline from '../components/ProgressTimeline'
 import ProgressSummaryModal from '../components/ProgressSummaryModal'
 import {
-  RESPONSIBLE_UNIT_SELECT_GROUPS, RESPONSIBLE_UNIT_OPTIONS, normalizeResponsibleUnits,
+  LEAD_UNIT_OPTIONS, normalizeResponsibleUnits,
   DOMESTIC_REGION_OPTIONS, FOREIGN_COUNTRY_OPTIONS, INDUSTRY_CASCADER_OPTIONS,
   DISTRICT_CODE_SEEDS,
 } from '../constants/projectEnums'
@@ -42,15 +44,13 @@ const CURRENT_USER = '投促局管理员'
 
 const unitTagStyle = { background: '#e6f4ff', color: '#1677ff', border: '1px solid #91caff', borderRadius: 4, marginInlineEnd: 6 }
 
-// 责任单位渲染：空显示 '-'；每项浅蓝 Tag，最多 3 个，超出用 +N 收起
+// 详情展示全部单位
 function renderUnits(v) {
   const list = normalizeResponsibleUnits(v)
   if (list.length === 0) return '-'
-  const shown = list.slice(0, 3)
   return (
     <span>
-      {shown.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
-      {list.length > 3 && <Tag style={unitTagStyle}>+{list.length - 3}</Tag>}
+      {list.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
     </span>
   )
 }
@@ -91,14 +91,15 @@ export default function MouhuaDetail() {
       investorContactPhone: mockFormValues[idx].investorContactPhone,
       investAmount: item['投资金额（亿元）'] || mockFormValues[idx].investAmount,
       sourceRegion: mockFormValues[idx].sourceRegion,
-      responsibleUnits: [RESPONSIBLE_UNIT_OPTIONS[idx % RESPONSIBLE_UNIT_OPTIONS.length]],
+      leadUnit: LEAD_UNIT_OPTIONS[idx % LEAD_UNIT_OPTIONS.length], coUnits: [],
       reportTime: item['申报时间'] || '-',
       projectCategory: PROJECT_CATEGORY_OPTIONS[idx % PROJECT_CATEGORY_OPTIONS.length],
       capitalNature: mockFormValues[idx].capitalNature,
       chainType965: item['对应"965"产业链类别'] || '-',
       _formValues: mockFormValues[idx],
     }))
-    return base.find(p => p.key === id) || base[0]
+    const row = plans.get(id) || base.find(p => p.key === id) || base[0]
+    return { ...row, ...planUnits(row) }
   })
 
   const [progressList, setProgressList] = useState([
@@ -150,7 +151,7 @@ export default function MouhuaDetail() {
       industryType: project.industryCategory,
       industryCategory: fv.industryCategory,
       investAmount: project.investAmount != null && project.investAmount !== '' ? project.investAmount : fv.investAmount,
-      responsibleUnits: normalizeResponsibleUnits(project.responsibleUnits),
+      ...unitFields(project),
       projectDescription: project.projectDesc && project.projectDesc !== '-' ? project.projectDesc : undefined,
     })
     setEditModalVisible(true)
@@ -160,6 +161,7 @@ export default function MouhuaDetail() {
     try {
       const values = await basicForm.validateFields()
       setEditLoading(true)
+      saveUnits(project.key, values)
       setProject(prev => {
         const mergedFormValues = { ...(prev._formValues || {}), ...values }
         return {
@@ -171,7 +173,7 @@ export default function MouhuaDetail() {
           industryCategory: values.industryType,
           industryType: values.industryCategory ? values.industryCategory.join(' / ') : prev.industryType,
           investAmount: values.investAmount,
-          responsibleUnits: normalizeResponsibleUnits(values.responsibleUnits),
+          ...unitFields(values),
           projectDesc: values.projectDescription,
           _formValues: mergedFormValues,
         }
@@ -247,6 +249,7 @@ export default function MouhuaDetail() {
     })
   }
   const handleTransferOk = () => {
+    movedPlans.add(project.key)
     // 写入系统事件：项目推进至在谈
     setProgressList(prev => [
       {
@@ -341,7 +344,8 @@ export default function MouhuaDetail() {
                     <Descriptions.Item label="行业类别">{project.industryType}</Descriptions.Item>
                     <Descriptions.Item label="申报人">{project.reporter}</Descriptions.Item>
                     <Descriptions.Item label="申报时间">{project.reportTime}</Descriptions.Item>
-                    <Descriptions.Item label="责任单位" span={2}>{renderUnits(project.responsibleUnits)}</Descriptions.Item>
+                    <Descriptions.Item label="牵头单位">{renderUnits(project.leadUnit)}</Descriptions.Item>
+                    <Descriptions.Item label="协同单位" span={2}>{renderUnits(project.coUnits)}</Descriptions.Item>
                     <Descriptions.Item label="项目简介" span={2}>
                       <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{project.projectDesc}</div>
                     </Descriptions.Item>
@@ -423,11 +427,7 @@ export default function MouhuaDetail() {
                 <InputNumber style={{ width: '100%' }} placeholder="请输入" min={0} precision={2} addonAfter="亿元" />
               </Form.Item>
             </Col>
-            <Col span={12}>
-              <Form.Item label="责任单位" name="responsibleUnits" rules={[{ required: true, message: '请选择责任单位（至少1个）' }]}>
-                <Select mode="multiple" options={RESPONSIBLE_UNIT_SELECT_GROUPS} placeholder="请选择责任单位" showSearch allowClear maxTagCount="responsive" />
-              </Form.Item>
-            </Col>
+            <ProjectUnitFields />
             <Col span={24}>
               <Form.Item label="项目简介" name="projectDescription" labelCol={{ span: 4 }} wrapperCol={{ span: 20 }} rules={[{ required: true, message: '请输入项目简介' }, { max: 999, message: '项目简介不超过999个字符' }]}>
                 <TextArea rows={4} placeholder="请输入项目简介，最多999字" maxLength={999} showCount />

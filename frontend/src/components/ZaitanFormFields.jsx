@@ -1,9 +1,9 @@
+import ProjectUnitFields from './ProjectUnitFields'
 import { Form, Row, Col, Input, InputNumber, Select, Cascader, DatePicker, Radio } from 'antd'
 import {
   PROJECT_CATEGORY_OPTIONS, CAPITAL_NATURE_OPTIONS, INDUSTRY_TYPE_OPTIONS,
   ENTERPRISE_CATEGORY_OPTIONS, CHUSHANG_TYPE_OPTIONS,
   INDUSTRY_CASCADER_OPTIONS, DOMESTIC_REGION_OPTIONS, FOREIGN_COUNTRY_OPTIONS,
-  RESPONSIBLE_UNIT_SELECT_GROUPS,
 } from '../constants/projectEnums'
 
 const { TextArea } = Input
@@ -131,11 +131,7 @@ export default function ZaitanFormFields({ form, codeLabel = '区级项目编码
             <InputNumber style={{ width: '100%' }} placeholder="请输入" min={0} precision={2} addonAfter="亿元" />
           </Form.Item>
         </Col>
-        <Col {...colProps}>
-          <Form.Item label="责任单位" name="responsibleUnits" rules={[{ required: true, message: '请选择责任单位（至少1个）' }]}>
-            <Select mode="multiple" options={RESPONSIBLE_UNIT_SELECT_GROUPS} placeholder="请选择责任单位" showSearch allowClear maxTagCount="responsive" />
-          </Form.Item>
-        </Col>
+        <ProjectUnitFields />
 
         <Col {...colProps}>
           <Form.Item label="企业类别" name="enterpriseCategory">

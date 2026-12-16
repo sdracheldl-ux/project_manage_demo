@@ -1,3 +1,4 @@
+import { archiveUnits, signedRows } from '../store/projectUnits'
 /**
  * 退库项目详情页（只读）
  * 展示项目历史信息：基础信息、进展信息、分派情况。
@@ -13,7 +14,6 @@ import { buildTuikuList } from './Tuiku'
 import mockData from '../mock/data.json'
 import {
   normalizeResponsibleUnits,
-  RESPONSIBLE_UNIT_OPTIONS,
   CITY_CODE_SEEDS,
 } from '../constants/projectEnums'
 import { useViewRole, msgStore, tuikuAuditStore, useTuikuAuditStore } from '../store/viewStore'
@@ -34,13 +34,12 @@ function pad(n) { return String(n).padStart(2, '0') }
 
 // 签约退库审核项目：按签约详情同口径映射项目字段（字段及排版与 QianyueDetail 基础信息一致）
 function buildQianyueInfo(projectId) {
-  const item = mockData.qianyue.find(i => String(i.id) === String(projectId)) || mockData.qianyue[0]
-  const rowIdx = mockData.qianyue.indexOf(item)
+  const item = signedRows.get(projectId) || mockData.qianyue.find(i => String(i.id) === String(projectId)) || mockData.qianyue[0]
+  const rowIdx = Math.max(0, mockData.qianyue.indexOf(item))
   const seed = (v, i) => (v && v !== '-' ? v : ['政策类', '投资类', '供地类', '其他'][i % 4])
   const idx = rowIdx >= 0 ? rowIdx : 0
-  const units = normalizeResponsibleUnits(item['责任单位'] === '-' ? '' : item['责任单位'])
   return {
-    responsibleUnits: units.length ? units : [RESPONSIBLE_UNIT_OPTIONS[idx % RESPONSIBLE_UNIT_OPTIONS.length]],
+    ...archiveUnits(item, idx),
     projectCode: item['编号'] || `QY202609${String(idx + 1).padStart(3, '0')}`,
     cityProjectCode: item['市级项目编码'] || CITY_CODE_SEEDS[idx % CITY_CODE_SEEDS.length],
     projectName: item['项目名称'] || '-',
@@ -196,17 +195,14 @@ function assignStatusTag(status) {
   return <Tag color="default" style={{ marginLeft: 12 }}>已终止</Tag>
 }
 
-// 责任单位 Tag 渲染（只读，最多3个，超出+N；空值回退 '-'）
+// 详情展示全部单位
 function renderUnits(v) {
   const list = normalizeResponsibleUnits(v)
   if (list.length === 0) return emptyTag('')
   const unitTagStyle = { background: '#e6f4ff', color: '#1677ff', border: '1px solid #91caff', margin: 0 }
-  const shown = list.slice(0, 3)
-  const rest = list.length - shown.length
   return (
     <Space size={4} wrap>
-      {shown.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
-      {rest > 0 && <Tag style={unitTagStyle}>+{rest}</Tag>}
+      {list.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
     </Space>
   )
 }
@@ -378,7 +374,8 @@ export default function TuikuDetail() {
                   <div style={sectionTitleStyle}>项目基础信息</div>
                   <Descriptions {...baseDescriptionsProps} style={{ marginBottom: 24 }}>
                     <Descriptions.Item label="项目名称" span={2}>{emptyTag(qianyueInfo.projectName)}</Descriptions.Item>
-                    <Descriptions.Item label="责任单位" span={2}>{renderUnits(qianyueInfo.responsibleUnits)}</Descriptions.Item>
+                    <Descriptions.Item label="牵头单位">{renderUnits(qianyueInfo.leadUnit)}</Descriptions.Item>
+                    <Descriptions.Item label="协同单位" span={2}>{renderUnits(qianyueInfo.coUnits)}</Descriptions.Item>
                     <Descriptions.Item label="区级项目编码">{emptyTag(qianyueInfo.projectCode)}</Descriptions.Item>
                     <Descriptions.Item label="市级项目编码">{emptyTag(qianyueInfo.cityProjectCode)}</Descriptions.Item>
                     <Descriptions.Item label="内外资">{emptyTag(qianyueInfo.capitalNature)}</Descriptions.Item>
@@ -470,7 +467,8 @@ export default function TuikuDetail() {
                   <Descriptions {...baseDescriptionsProps}>
                     <Descriptions.Item label="项目名称">{emptyTag(record.projectName)}</Descriptions.Item>
                     <Descriptions.Item label="投资主体">{emptyTag(record.investorEntity)}</Descriptions.Item>
-                    <Descriptions.Item label="责任单位">{renderUnits(record.responsibleUnits)}</Descriptions.Item>
+                    <Descriptions.Item label="牵头单位">{renderUnits(record.leadUnit)}</Descriptions.Item>
+                    <Descriptions.Item label="协同单位" span={2}>{renderUnits(record.coUnits)}</Descriptions.Item>
                     <Descriptions.Item label="投资金额(亿元)">
                       {Number(record.investAmount) > 0
                         ? <span style={{ fontWeight: 600 }}>{Number(record.investAmount).toFixed(2)}</span>

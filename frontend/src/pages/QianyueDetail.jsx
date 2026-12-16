@@ -1,3 +1,4 @@
+import { archiveUnits, unitFields, signedRows, landProject } from '../store/projectUnits'
 import { useState, useMemo, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
@@ -22,7 +23,6 @@ import { useViewRole, msgStore, tuikuAuditStore, useTuikuAuditStore, transferSto
 import { activityStore } from '../utils/activityStore'
 import { findUnitByKey } from '../constants/assignConfig'
 import {
-  RESPONSIBLE_UNIT_OPTIONS,
   normalizeResponsibleUnits,
   CITY_CODE_SEEDS,
 } from '../constants/projectEnums'
@@ -55,7 +55,7 @@ function formatDate(d) {
 
 const unitTagStyle = { background: '#e6f4ff', color: '#1677ff', border: '1px solid #91caff', margin: 0 }
 
-// 责任单位详情展示：空显示 '-'，有值逐个浅蓝 Tag
+// 详情展示全部单位
 function renderUnits(v) {
   const list = normalizeResponsibleUnits(v)
   if (list.length === 0) return <span style={{ color: '#bfbfbf' }}>-</span>
@@ -74,17 +74,14 @@ export default function QianyueDetail() {
 
   // 构造mock项目数据（从qianyue mock数据读取，扩展完整字段）
   const [project, setProject] = useState(() => {
-    const item = mockData.qianyue.find(i => String(i.id) === String(id)) || mockData.qianyue[0]
-    const rowIdx = mockData.qianyue.indexOf(item)
+    const item = signedRows.get(id) || mockData.qianyue.find(i => String(i.id) === String(id)) || mockData.qianyue[0]
+    const rowIdx = Math.max(0, mockData.qianyue.indexOf(item))
     const seed = (v, i) => (v && v !== '-' ? v : ['政策类', '投资类', '供地类', '其他'][i % 4])
     return {
       key: String(item.id || id),
       _raw: item,
       _formValues: {},
-      responsibleUnits: (() => {
-        const arr = normalizeResponsibleUnits(item['责任单位'] === '-' ? '' : item['责任单位'])
-        return arr.length ? arr : [RESPONSIBLE_UNIT_OPTIONS[(rowIdx >= 0 ? rowIdx : 0) % RESPONSIBLE_UNIT_OPTIONS.length]]
-      })(),
+      ...archiveUnits(item, rowIdx),
       projectCode: item['编号'] || `QY202609${String((rowIdx >= 0 ? rowIdx : 0) + 1).padStart(3, '0')}`,
       // 市级项目编码：签约阶段保留字段（mock 无值时取种子）
       cityProjectCode: item['市级项目编码'] || CITY_CODE_SEEDS[(rowIdx >= 0 ? rowIdx : 0) % CITY_CODE_SEEDS.length],
@@ -238,7 +235,7 @@ export default function QianyueDetail() {
   ])
 
   // 分派记录
-  const [assignList, setAssignList] = useState([
+  const [assignList, setAssignList] = useState(project._raw.assignments ?? [
     {
       id: 'a-fgj', toDeptKey: 'fgj', fromDeptName: '市投促局', toDeptName: '发改局',
       assignTime: '2026-09-01 10:00',
@@ -380,11 +377,9 @@ export default function QianyueDetail() {
     Object.keys(values).forEach(k => {
       if (k !== 'agreementAttachments') formValues[k] = fmt(values[k])
     })
-    const ru = Array.isArray(values.responsibleUnits) ? values.responsibleUnits : undefined
     setProject(prev => ({
       ...prev,
       ...formValues,
-      responsibleUnits: ru && ru.length ? ru : prev.responsibleUnits,
       dockingDate: formValues.dockingDate ?? prev.dockingDate,
       signDate: formValues.agreementSignDate ?? prev.signDate,
       registerDate: formValues.registerDate ?? prev.registerDate,
@@ -434,7 +429,8 @@ export default function QianyueDetail() {
     })
   }
 
-  const handleZhuanLuodiOk = () => {
+  const handleZhuanLuodiOk = values => {
+    landProject({ ...project._raw, ...unitFields(project) }, values, assignList)
     setProgressList(prev => [
       {
         id: `sys-luodi-${Date.now()}`,
@@ -521,7 +517,8 @@ export default function QianyueDetail() {
                 <div style={sectionTitleStyle}>项目基础信息</div>
                 <Descriptions {...baseDescriptionsProps} style={{ marginBottom: 24 }}>
                   <Descriptions.Item label="项目名称" span={2}>{emptyTag(project.projectName)}</Descriptions.Item>
-                  <Descriptions.Item label="责任单位" span={2}>{renderUnits(project.responsibleUnits)}</Descriptions.Item>
+                  <Descriptions.Item label="牵头单位">{renderUnits(project.leadUnit)}</Descriptions.Item>
+                  <Descriptions.Item label="协同单位" span={2}>{renderUnits(project.coUnits)}</Descriptions.Item>
                   <Descriptions.Item label="区级项目编码">{emptyTag(project.projectCode)}</Descriptions.Item>
                   <Descriptions.Item label="市级项目编码">{emptyTag(project.cityProjectCode)}</Descriptions.Item>
                   <Descriptions.Item label="内外资">{emptyTag(project.capitalNature)}</Descriptions.Item>

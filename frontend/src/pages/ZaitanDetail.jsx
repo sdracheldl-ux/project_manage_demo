@@ -1,3 +1,4 @@
+import { negotiations, unitFields, saveUnits, projectAssignments, saveAssignments, createAssignments, negotiationUnits, signProject } from '../store/projectUnits'
 import { useState, useMemo, useEffect } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -23,7 +24,7 @@ import ProgressSummaryModal from '../components/ProgressSummaryModal'
 import { useViewRole, msgStore, transferStore, useTransferStore } from '../store/viewStore'
 import { activityStore } from '../utils/activityStore'
 import { findUnitByKey } from '../constants/assignConfig'
-import { RESPONSIBLE_UNIT_OPTIONS, normalizeResponsibleUnits, DISTRICT_CODE_SEEDS } from '../constants/projectEnums'
+import { normalizeResponsibleUnits, DISTRICT_CODE_SEEDS } from '../constants/projectEnums'
 import {
   COLORS,
   sectionTitleStyle,
@@ -40,13 +41,6 @@ import {
 
 const CURRENT_USER = '投促局管理员'
 
-// 相对当前时间生成 'YYYY-MM-DD HH:mm'（n 支持小数天，用于 mock 种子时间）
-function daysAgoStr(n) {
-  const d = new Date(Date.now() - n * 86400000)
-  const pad = x => String(x).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
 // 反馈达标状态：自分派时间（或最近一次反馈时间）起算，超过 feedbackEveryXDays 天未反馈即逾期
 // 返回 { due: 剩余天数(含小数), status: 'overdue' | 'dueSoon'(剩余≤1天) | 'ok', lastFeedbackTime }
 function getFeedbackDueInfo(record) {
@@ -60,16 +54,14 @@ function getFeedbackDueInfo(record) {
   return { due, status, lastFeedbackTime: record.feedbacks?.length ? baseStr : null }
 }
 
-// 责任单位 Tag 展示：空显示 '-'，最多显示 3 个，超出 +N
+// 详情展示全部单位
 const unitTagStyle = { color: '#1677ff', background: '#e6f4ff', borderColor: '#91caff' }
 const renderUnits = (v) => {
   const units = normalizeResponsibleUnits(v)
   if (units.length === 0) return <span style={{ color: '#bfbfbf' }}>-</span>
-  const shown = units.slice(0, 3)
   return (
     <>
-      {shown.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
-      {units.length > 3 && <Tag style={unitTagStyle}>+{units.length - shown.length}</Tag>}
+      {units.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
     </>
   )
 }
@@ -96,11 +88,11 @@ export default function ZaitanDetail() {
   useTransferStore()
 
   // 构造mock项目数据（与在谈精简字段集对齐）
-  const [project] = useState(() => {
+  const [project, setProject] = useState(() => {
     const categories = ['政策类', '投资类', '供地类', '其他']
-    const item = mockData.zaitan.find(i => String(i.id) === String(id)) || mockData.zaitan[0]
-    const idx = mockData.zaitan.findIndex(i => i.id === item.id)
-    const cat = categories[idx % 4]
+    const item = [...negotiations, ...mockData.zaitan].find(i => String(i.id) === String(id)) || mockData.zaitan[0]
+    const idx = Math.max(0, mockData.zaitan.indexOf(item))
+    const cat = item['项目分类'] || categories[idx % 4]
     return {
       key: String(item.id),
       districtProjectCode: item['区级项目编码'] || DISTRICT_CODE_SEEDS[idx % DISTRICT_CODE_SEEDS.length],
@@ -126,10 +118,7 @@ export default function ZaitanDetail() {
       isEnclave: item['是否飞地园区'] || '否',
       isOverflow: item['是否产业外溢'] || (idx % 2 === 0 ? '是' : '否'),
       chushangType: item['楚商类型'] || ['湖北籍企业家', '武汉校友', '非楚商', '泛楚商'][idx % 4],
-      // 存量行无责任单位时给默认种子，保证演示展示有值
-      responsibleUnits: normalizeResponsibleUnits(item['责任单位']).length
-        ? normalizeResponsibleUnits(item['责任单位'])
-        : [RESPONSIBLE_UNIT_OPTIONS[idx % RESPONSIBLE_UNIT_OPTIONS.length]],
+      ...negotiationUnits(item, mockData.zaitan.indexOf(item)),
     }
   })
 
@@ -241,59 +230,8 @@ export default function ZaitanDetail() {
 
   // 分派记录（新结构：拆分到单位、支持多条反馈、附件、反馈频率要求）
   // 时间用相对当前天数生成，保证反馈达标/催办状态演示效果稳定
-  const [assignList, setAssignList] = useState(() => [
-    {
-      id: 'a-kcj', toDeptKey: 'kcj', fromDeptName: '市投促局', toDeptName: '科创局',
-      assignTime: daysAgoStr(1),
-      content: '请协助对接高企认定政策，评估该企业入选光谷英才计划的可能性，并提供对接建议。',
-      attachments: [],
-      feedbackEveryXDays: 15,
-      status: 'processing', // processing / done
-      acceptTime: daysAgoStr(1),
-      finishTime: null,
-      reminderSent: true,
-      feedbacks: [
-        {
-          id: 'fb-1', user: '科创局-王科长', time: daysAgoStr(0.4),
-          content: '已与企业初步对接，该企业技术创新能力较强，符合高企认定基本条件，已安排专人下周对接光谷英才申报材料准备。',
-          attachments: [],
-        },
-      ],
-    },
-    {
-      id: 'a-qfj', toDeptKey: 'qfj', fromDeptName: '市投促局', toDeptName: '企服局',
-      assignTime: daysAgoStr(14),
-      content: '企业计划投资建设AI药物研发平台，请评估该项目纳入亿元以上技改项目或光电子信息重大专项的可能性。',
-      attachments: [],
-      feedbackEveryXDays: 15,
-      status: 'processing',
-      acceptTime: null, finishTime: null, feedbacks: [],
-      reminderSent: false, // 距反馈截止剩1天 → 打开详情时触发催办提醒
-    },
-    {
-      id: 'a-wljs', toDeptKey: 'wljs', fromDeptName: '市投促局', toDeptName: '未来科技城',
-      assignTime: daysAgoStr(20),
-      content: '企业有意向选址未来科技城，请对接合适的楼宇载体，并提供租金优惠方案。',
-      attachments: [],
-      feedbackEveryXDays: 15,
-      status: 'done',
-      acceptTime: daysAgoStr(20),
-      finishTime: daysAgoStr(5),
-      reminderSent: true,
-      feedbacks: [
-        {
-          id: 'fb-2', user: '未来科技城-陈主任', time: daysAgoStr(18),
-          content: '已初步对接2处载体，A6栋3000㎡、B2栋4500㎡，均符合生物医药研发用房需求，租金可按一类企业标准给予30%优惠。',
-          attachments: [],
-        },
-        {
-          id: 'fb-3', user: '未来科技城-陈主任', time: daysAgoStr(5),
-          content: '企业已实地考察A6栋，双方初步达成入驻意向，后续对接已交招商部继续跟进，本任务完成。',
-          attachments: [],
-        },
-      ],
-    },
-  ])
+  const [assignList, setAssignList] = useState(() => projectAssignments(project.key))
+  useEffect(() => { saveAssignments(project.key, assignList) }, [project.key, assignList])
 
   // 接收方视角下可见的分派记录（仅分派给自己的）
   const visibleAssignList = useMemo(() => {
@@ -459,32 +397,11 @@ export default function ZaitanDetail() {
   }
 
   // 提交分派
-  const handleAssignOk = ({ groups, attachments }) => {
-    const now = new Date()
-    const pad = n => String(n).padStart(2, '0')
-    const timeStr = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
-    const newRecords = []
-    groups.forEach((g, gi) => {
-      g.units.forEach((unitKey, ui) => {
-        const u = findUnitByKey(unitKey)
-        newRecords.push({
-          id: `a-${Date.now()}-${gi}-${ui}`,
-          toDeptKey: unitKey,
-          fromDeptName: '市投促局',
-          toDeptName: u ? u.name : unitKey,
-          assignTime: timeStr,
-          content: g.content,
-          attachments,
-          feedbackEveryXDays: g.feedbackEveryXDays || 15,
-          status: 'processing',
-          acceptTime: null,
-          finishTime: null,
-          feedbacks: [],
-          reminderSent: false, // 催办提醒（提前1天）是否已发送
-        })
-      })
-    })
-    setAssignList(prev => [...newRecords, ...prev])
+  const handleAssignOk = (values) => {
+    const newRecords = createAssignments(values)
+    const records = [...newRecords, ...assignList]
+    setAssignList(records)
+    setProject(prev => ({ ...prev, assigned: true, coUnits: [...new Set(records.map(r => r.toDeptName))] }))
     // 给每个接收单位发一条站内信（含反馈频率要求）
     newRecords.forEach(r => {
       msgStore.addMessage({
@@ -689,7 +606,8 @@ export default function ZaitanDetail() {
                     <Descriptions.Item label="计划投资总额(亿元)">
                       {Number(project.investAmount).toFixed(2)}
                     </Descriptions.Item>
-                    <Descriptions.Item label="责任单位">{renderUnits(project.responsibleUnits)}</Descriptions.Item>
+                    <Descriptions.Item label="牵头单位">{renderUnits(project.leadUnit)}</Descriptions.Item>
+                    <Descriptions.Item label="协同单位" span={2}>{renderUnits(project.coUnits)}</Descriptions.Item>
                     <Descriptions.Item label="企业类别">{project.enterpriseCategory || '-'}</Descriptions.Item>
                     <Descriptions.Item label="是否为存量企业">{project.isStock}</Descriptions.Item>
                     <Descriptions.Item label="注册资本(亿元)">
@@ -928,7 +846,12 @@ export default function ZaitanDetail() {
         key={`zaitan-edit-${zaitanEditVisible}`}
         open={zaitanEditVisible}
         onCancel={() => setZaitanEditVisible(false)}
-        onOk={() => { setZaitanEditVisible(false); message.success('保存成功（demo示意）') }}
+        onOk={values => {
+          saveUnits(project.key, values)
+          setProject(prev => ({ ...prev, ...unitFields(values) }))
+          setZaitanEditVisible(false)
+          message.success('保存成功（demo示意）')
+        }}
         projectData={project}
       />
 
@@ -956,7 +879,8 @@ export default function ZaitanDetail() {
         open={zhuanQianyueVisible}
         projectData={project}
         onCancel={() => setZhuanQianyueVisible(false)}
-        onOk={() => {
+        onOk={values => {
+          signProject(project, values)
           // 写入系统事件：项目推进至签约
           setProgressList(prev => [
             {

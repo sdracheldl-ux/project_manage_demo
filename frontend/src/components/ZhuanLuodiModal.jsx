@@ -7,7 +7,7 @@ import { START_WORK_TYPE_OPTIONS, CITY_CODE_SEEDS } from '../constants/projectEn
 /**
  * 签约转落地弹窗：
  * - 签约阶段信息只读回显；
- * - 仅保留 2 个落地必填字段（开工开业类型、开工/开业时间），直接暴露，无「是否已开工」联动；
+ * - 开工开业类型、开工/开业时间、落地政策必填；
  * - 落地为最终阶段、不涉及审核。
  */
 export default function ZhuanLuodiModal({ open, projectData, onCancel, onOk }) {

@@ -8,19 +8,22 @@ export function PolicyTags({ types }) {
   return types?.length ? <Space wrap size={4}>{types.map(t => <Tag color="blue" key={t}>{t}</Tag>)}</Space> : '-'
 }
 
-/**
- * 落地政策（三类选填、直接填值，不用勾选框）：
- * - 一企一策：是/否 单选；- 重大专项：从已启用专项中选择，可不选；- 普惠政策：手动填写，可添加多条。
- * 「落地政策」类型标签不再由勾选产生，保存时由 landingPolicy() 依据 specialId/benefits 是否有值自动派生。
- */
+// 三项合并校验，“否”也是有效回答，但不生成一企一策标签。
+async function validatePolicy({ getFieldValue }, onePolicy) {
+  if (['是', '否'].includes(onePolicy) || getFieldValue('specialId')) return
+  if (getFieldValue('benefits')?.some(value => value?.trim())) return
+  throw new Error('请至少填写一项落地政策信息')
+}
+
 export default function LandingPolicyFields({ form, initialId }) {
   const { items } = usePolicies()
+  const benefits = Form.useWatch('benefits', form) || []
   const active = specialOptions(items)
   const old = items.find(p => p.id === initialId && !p.enabled)
   const nameCol = { flex: '0 0 96px', display: 'flex', alignItems: 'center', fontWeight: 500, color: 'rgba(0,0,0,0.88)' }
 
   return (
-    <Form.Item {...layout} label="落地政策">
+    <Form.Item {...layout} label="落地政策" required>
       <div style={{
         width: '100%', display: 'flex', flexDirection: 'column', gap: 10,
         background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 8, padding: '12px 16px',
@@ -28,7 +31,9 @@ export default function LandingPolicyFields({ form, initialId }) {
         {/* 一企一策：是/否 */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 32 }}>
           <span style={nameCol}>一企一策</span>
-          <Form.Item name="onePolicy" noStyle>
+          <Form.Item name="onePolicy" noStyle
+            dependencies={['specialId', 'benefits', ...benefits.map((_, i) => ['benefits', i])]}
+            rules={[{ validator: (_, value) => validatePolicy(form, value) }]}>
             <Radio.Group aria-label="一企一策" options={['是', '否']} />
           </Form.Item>
         </div>

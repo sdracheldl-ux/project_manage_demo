@@ -1,3 +1,6 @@
+import { landingRow, usePolicies } from '../store/policies'
+import { PolicyTags } from '../components/LandingPolicyFields'
+import { archiveUnits, landedRows } from '../store/projectUnits'
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Space, Tag, Tooltip, Divider } from 'antd'
@@ -5,7 +8,7 @@ import { EyeOutlined } from '@ant-design/icons'
 import GenericProjectList from '../components/GenericProjectList'
 import mockData from '../mock/data.json'
 import { actionLinkStyle } from '../constants/uiStyles'
-import { RESPONSIBLE_UNIT_SELECT_GROUPS, RESPONSIBLE_UNIT_OPTIONS, normalizeResponsibleUnits, CITY_CODE_SEEDS } from '../constants/projectEnums'
+import { LEAD_UNIT_SELECT_GROUPS, normalizeResponsibleUnits, CITY_CODE_SEEDS } from '../constants/projectEnums'
 import AiSummaryBar, { hl } from '../components/AiSummaryBar'
 
 const emptyTag = (v) => (v && v !== '-' ? v : <span style={{ color: '#bfbfbf' }}>-</span>)
@@ -42,8 +45,9 @@ const renderUnits = (v) => {
 export default function Luodi() {
   const navigate = useNavigate()
 
+  const { edits } = usePolicies()
   const dataList = useMemo(() => {
-    return mockData.luodi.map((item, idx) => ({
+    return [...landedRows.values(), ...mockData.luodi].map(landingRow).map((item, idx) => ({
       key: item.id,
       index: idx + 1,
       reporter: item['申报人'] || '-',
@@ -63,10 +67,13 @@ export default function Luodi() {
       // 落地字段
       startType: item['开工开业类型'] || '-',
       startDate: formatDate(item['开工/业时间']),
-      responsibleUnits: [RESPONSIBLE_UNIT_OPTIONS[idx % RESPONSIBLE_UNIT_OPTIONS.length]],
+      policyTypes: item.policyTypes,
+      benefits: item.benefits,
+      specialId: item.specialId,
+      ...archiveUnits(item, mockData.luodi.findIndex(row => row.id === item.id)),
       _raw: item,
     }))
-  }, [])
+  }, [edits])
 
   // ===== 板块概述（实时统计）：让用户一眼掌握落地库核心信息 =====
   const summary = useMemo(() => {
@@ -145,7 +152,10 @@ export default function Luodi() {
       render: (v) => tagStartType(v)
     },
     { key: 'startDate', title: '开工/开业时间', dataIndex: 'startDate', width: 120, align: 'center' },
-    { key: 'responsibleUnits', title: '责任单位', dataIndex: 'responsibleUnits', width: 220,
+    { key: 'policyTypes', title: '落地政策', dataIndex: 'policyTypes', width: 255,
+      render: types => <PolicyTags types={types} /> },
+    { key: 'leadUnit', title: '牵头单位', dataIndex: 'leadUnit', width: 160, render: v => renderUnits(v) },
+    { key: 'coUnits', title: '协同单位', dataIndex: 'coUnits', width: 220,
       render: (v) => renderUnits(v)
     },
     { key: 'reportTime', title: '申报时间', dataIndex: 'reportTime', width: 110, align: 'center',
@@ -172,7 +182,7 @@ export default function Luodi() {
       { label: '开业', value: '开业' },
       { label: '已开工（建安类）', value: '已开工（建安类）' },
     ]},
-    { key: 'responsibleUnits', dataIndex: 'responsibleUnits', label: '责任单位', type: 'select', multiple: true, options: RESPONSIBLE_UNIT_SELECT_GROUPS },
+    { key: 'leadUnit', dataIndex: 'leadUnit', label: '牵头单位', type: 'select', multiple: true, options: LEAD_UNIT_SELECT_GROUPS },
   ]
 
   return (
@@ -187,7 +197,7 @@ export default function Luodi() {
         title="项目落地"
         canAdd={false}
         canImport={false}
-        scrollX={2340}
+        scrollX={2595}
       />
     </>
   )

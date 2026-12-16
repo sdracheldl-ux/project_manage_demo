@@ -1,8 +1,8 @@
+import { usePolicies } from '../../store/policies'
 import { useState, useMemo } from 'react'
 import {
   Table,
   Button,
-  Input,
   Select,
   Tag,
   DatePicker,
@@ -56,18 +56,21 @@ export default function Log() {
   const [dateRange, setDateRange] = useState(null)
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10 })
 
+  const { logs } = usePolicies()
+  const records = useMemo(() => [...logs, ...MOCK_DATA], [logs])
   const operatorOptions = useMemo(() => {
-    const ops = [...new Set(MOCK_DATA.map(d => d.operator))]
+    const ops = [...new Set(records.map(d => d.operator))]
     return [{ label: '全部操作人', value: '' }, ...ops.map(o => ({ label: o, value: o }))]
-  }, [])
+  }, [records])
 
   const filteredData = useMemo(() => {
-    return MOCK_DATA.filter(r => {
+    return records.filter(r => {
+      if (dateRange && (r.opTime.slice(0, 10) < dateRange[0].format('YYYY-MM-DD') || r.opTime.slice(0, 10) > dateRange[1].format('YYYY-MM-DD'))) return false
       if (operator && r.operator !== operator) return false
       if (opType && r.opType !== opType) return false
       return true
     })
-  }, [operator, opType, dateRange])
+  }, [operator, opType, dateRange, records])
 
   const pageData = useMemo(() => {
     const start = (pagination.current - 1) * pagination.pageSize

@@ -16,7 +16,7 @@ import {
   ReloadOutlined,
   TeamOutlined,
   InfoCircleOutlined,
-  KeyOutlined,
+  LockOutlined,
 } from '@ant-design/icons'
 
 const ROLE_OPTIONS = [
@@ -128,7 +128,7 @@ export default function Account() {
       render: (_, record) => (
         <Space size={16}>
           <Button type="link" size="small" icon={<TeamOutlined />} style={{ padding: 0 }} onClick={() => handleBind(record)}>绑定角色</Button>
-          <Button type="link" size="small" icon={<KeyOutlined />} style={{ padding: 0 }} onClick={() => handleResetPassword(record)}>重置密码</Button>
+          <Button type="link" size="small" icon={<LockOutlined />} style={{ padding: 0 }} onClick={() => handleResetPassword(record)}>重置密码</Button>
         </Space>
       ),
     },

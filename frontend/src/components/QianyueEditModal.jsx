@@ -1,3 +1,5 @@
+import { unitFields } from '../store/projectUnits'
+import ProjectUnitFields from './ProjectUnitFields'
 import { useEffect, useState } from 'react'
 import { Modal, Form, Row, Col, Input, InputNumber, Select, Cascader, DatePicker, Radio, Upload, Button, message } from 'antd'
 import { UploadOutlined } from '@ant-design/icons'
@@ -10,7 +12,6 @@ import {
   HQ_ECONOMY_LEVEL1_OPTIONS, HQ_ECONOMY_LEVEL2_OPTIONS,
   DOMESTIC_REGION_OPTIONS, INDUSTRY_CASCADER_OPTIONS,
   AGREEMENT_TYPE_OPTIONS, CAPITAL_UNIT_OPTIONS,
-  RESPONSIBLE_UNIT_SELECT_GROUPS, normalizeResponsibleUnits,
 } from '../constants/projectEnums'
 
 const { TextArea } = Input
@@ -81,7 +82,7 @@ export default function QianyueEditModal({ open, projectData, onCancel, onOk }) 
         // 基础信息
         projectCode: clean(g('projectCode', 'districtProjectCode', '区级项目编码', '编号')),
         projectName: clean(g('projectName', '项目名称')),
-        responsibleUnits: normalizeResponsibleUnits((() => { const v = g('responsibleUnits', '责任单位'); return v === '-' ? undefined : v })()),
+        ...unitFields(projectData),
         capitalNature: clean(g('capitalNature', '内外资')),
         sourceRegion: toCascader(clean(g('sourceRegion', 'sourceArea', '来源地'))),
         industryType: clean(g('industryType', '产业类别')),
@@ -189,11 +190,7 @@ export default function QianyueEditModal({ open, projectData, onCancel, onOk }) 
             </Form.Item>
           </Col>
 
-          <Col {...colProps}>
-            <Form.Item label="责任单位" name="responsibleUnits" rules={[{ required: true, message: '请选择责任单位' }]}>
-              <Select mode="multiple" options={RESPONSIBLE_UNIT_SELECT_GROUPS} placeholder="请选择责任单位" showSearch maxTagCount="responsive" />
-            </Form.Item>
-          </Col>
+          <ProjectUnitFields readOnly />
           <Col {...colProps}>
             <Form.Item label="内外资" name="capitalNature" rules={[{ required: true, message: '请选择' }]}>
               <Select options={CAPITAL_NATURE_OPTIONS.map(v => ({ label: v, value: v }))} placeholder="请选择" />

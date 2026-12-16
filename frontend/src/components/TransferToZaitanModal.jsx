@@ -1,8 +1,8 @@
+import { addNegotiation, unitFields } from '../store/projectUnits'
 import { useEffect, useRef, useState } from 'react'
 import { Modal, Form, Alert, Button, Tag, message } from 'antd'
 import DuplicateWarningModal from './DuplicateWarningModal'
 import ZaitanFormFields from './ZaitanFormFields'
-import { normalizeResponsibleUnits } from '../constants/projectEnums'
 import { checkDuplicates, buildZaitanLib } from '../utils/duplicateCheck'
 
 export default function TransferToZaitanModal({ open, onCancel, onOk, projectData, codeLabel = '区级项目编码', codeValue }) {
@@ -32,7 +32,7 @@ export default function TransferToZaitanModal({ open, onCancel, onOk, projectDat
         industryCategory: fv.industryCategory,
         projectDescription: fv.projectDescription || (projectData.projectDesc && projectData.projectDesc !== '-' ? projectData.projectDesc : undefined),
         investAmount: fv.investAmount || projectData.investAmount,
-        responsibleUnits: normalizeResponsibleUnits(projectData.responsibleUnits),
+        ...unitFields(projectData),
         // 在谈阶段待填
         projectCategory: undefined,
         needInvestAmount: undefined,
@@ -52,6 +52,7 @@ export default function TransferToZaitanModal({ open, onCancel, onOk, projectDat
 
   // 执行转在谈（判重通过 / L4 放行 / 预警「仍要提交」后调用）
   const doTransfer = (values) => {
+    addNegotiation(values, projectData)
     message.success('已转在谈（demo示意）')
     setL4Hits([])
     setL4Expanded(false)

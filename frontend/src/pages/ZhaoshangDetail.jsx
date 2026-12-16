@@ -1,3 +1,5 @@
+import { useViewRole } from '../store/viewStore'
+import { activityReporters } from '../mock/activityReporters'
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -53,11 +55,9 @@ const ACTIVITY_SEEDS = [
 // 线索统计基数（mock 历史转化，演示用）
 const STAT_BASE = { distributed: 3, zaitan: 2, qianyue: 1, qianyueAmount: 5.5, luodi: 0, luodiAmount: 0 }
 
-// 申报人：招商活动由投促局或具体园区主办，申报人为主办方人员
-const ZS_REPORTERS = ['投促局 王琳', '光电园 易成龙', '投促局 陈卓', '生物城 韩雪']
-
 export default function ZhaoshangDetail() {
   const { activityId } = useParams()
+  const { role } = useViewRole()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const [addModalVisible, setAddModalVisible] = useState(false)
@@ -214,7 +214,7 @@ export default function ZhaoshangDetail() {
       key: `zs-clue-${idx + 1}`,
       index: idx + 1,
       clueCode: ZS_CLUE_CODE_SEEDS[idx % ZS_CLUE_CODE_SEEDS.length],
-      reporter: ZS_REPORTERS[idx % ZS_REPORTERS.length],
+      ...activityReporters[idx % activityReporters.length],
       projectName: item['项目名称'] || `活动线索项目${idx + 1}`,
       sourceArea: item['来源地'] || '-',
       industryCategory: item['产业类别'] || mockFormValues[idx].industryType, // 产业类别（农业/工业/服务业）
@@ -237,7 +237,6 @@ export default function ZhaoshangDetail() {
         const st = clueStateMap[item.key]
         return {
           ...item,
-          reporterOrg: (item.reporter || '').split(' ')[0], // 申报单位 = 申报人所属主办单位
           clueStatus: st?.status || '待分派',
           currentOwner: st?.owner || '',
           assignedTime: st?.time || '',
@@ -279,7 +278,8 @@ export default function ZhaoshangDetail() {
       const newItem = {
         key: `zs-clue-${Date.now()}`,
         clueCode,
-        reporter: '投促局',
+        reporter: role.userName,
+        reporterOrg: '投促局',
         projectName: values.projectName,
         sourceArea: values.sourceRegion ? values.sourceRegion.join(' / ') : '-',
         industryCategory: values.industryType, // 产业类别（农业/工业/服务业）
@@ -443,7 +443,8 @@ export default function ZhaoshangDetail() {
       const newItems = IMPORT_MOCK_NAMES.map((name, i) => ({
         key: `zs-clue-imp-${Date.now()}-${i}`,
         clueCode: generateZsClueCode(),
-        reporter: '批量导入',
+        reporter: '-',
+        reporterOrg: '批量导入',
         projectName: name,
         sourceArea: '-',
         industryCategory: '-',

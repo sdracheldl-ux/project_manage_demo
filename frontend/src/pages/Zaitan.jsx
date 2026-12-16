@@ -1,3 +1,4 @@
+import { assignedProjects, addNegotiation, negotiations, saveUnits, projectAssignments, saveAssignments, createAssignments, negotiationUnits, signProject } from '../store/projectUnits'
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -46,7 +47,7 @@ import TransferZaitanModal from '../components/TransferZaitanModal'
 import DuplicateWarningModal from '../components/DuplicateWarningModal'
 import ImportModal from '../components/ImportModal'
 import ZaitanFormFields from '../components/ZaitanFormFields'
-import { RESPONSIBLE_UNIT_SELECT_GROUPS, RESPONSIBLE_UNIT_OPTIONS, normalizeResponsibleUnits, DISTRICT_CODE_SEEDS, generateDistrictCode } from '../constants/projectEnums'
+import { LEAD_UNIT_SELECT_GROUPS, normalizeResponsibleUnits, DISTRICT_CODE_SEEDS, } from '../constants/projectEnums'
 import { checkDuplicates, buildMouhuaZaitanLib } from '../utils/duplicateCheck'
 import { useViewRole, msgStore, transferStore, useTransferStore, useImported } from '../store/viewStore'
 import AiSummaryBar, { hl } from '../components/AiSummaryBar'
@@ -71,7 +72,8 @@ const ALL_COLUMNS = [
   { key: 'investorEntity', title: '投资主体', dataIndex: 'investorEntity', width: 180, ellipsis: true },
   { key: 'dockingDate', title: '对接时间', dataIndex: 'dockingDate', width: 105, align: 'center' },
   { key: 'investAmount', title: '计划投资总额(亿元)', dataIndex: 'investAmount', width: 145, align: 'right', sorter: true },
-  { key: 'responsibleUnits', title: '责任单位', dataIndex: 'responsibleUnits', width: 200, ellipsis: true },
+  { key: 'leadUnit', title: '牵头单位', dataIndex: 'leadUnit', width: 160, render: v => renderUnits(v) },
+  { key: 'coUnits', title: '协同单位', dataIndex: 'coUnits', width: 200, ellipsis: true },
   { key: 'enterpriseCategory', title: '企业类别', dataIndex: 'enterpriseCategory', width: 150, ellipsis: true },
   { key: 'isStock', title: '是否存量企业', dataIndex: 'isStock', width: 100, align: 'center' },
   { key: 'registeredCapitalAmount', title: '注册资本(亿元)', dataIndex: 'registeredCapitalAmount', width: 120, align: 'right' },
@@ -109,7 +111,7 @@ export default function Zaitan() {
   // 接收方视角下可见项目：分派给我的 ∪ 移交给我的（sponsor 为 null 表示全量）
   const allowedProjectIds = (() => {
     if (isSponsor) return null
-    const ids = new Set(['1'])
+    const ids = new Set(['1', ...assignedProjects(myDeptKey)])
     transferStore.getTransfersByDept(myDeptKey).forEach(t => ids.add(String(t.projectId)))
     return ids
   })()
@@ -124,8 +126,9 @@ export default function Zaitan() {
     minAmount: undefined,
     maxAmount: undefined,
     dateRange: null,
-    responsibleUnits: undefined,
+    leadUnit: undefined,
     isOverflow: undefined,
+    isKeyProject: undefined,
   })
   const [selectedRowKeys, setSelectedRowKeys] = useState([])
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10 })
@@ -150,7 +153,7 @@ export default function Zaitan() {
   const [addForm] = Form.useForm()
   const [addModalVisible, setAddModalVisible] = useState(false)
   const [addLoading, setAddLoading] = useState(false)
-  const [extraRows, setExtraRows] = useState([]) // 页面态新增行（置顶展示）
+  const [extraRows, setExtraRows] = useState(() => [...negotiations]) // 页面态新增行（置顶展示）
   const [warnVisible, setWarnVisible] = useState(false)
   const [warnHits, setWarnHits] = useState([])
   const [warnValues, setWarnValues] = useState(null) // 暂存的表单值（「仍要提交」时使用）
@@ -166,7 +169,7 @@ export default function Zaitan() {
 
   const data = useMemo(() => {
     return [...importedRows, ...extraRows, ...mockData.zaitan].map((item, idx) => {
-      const projectCategory = ['政策类', '投资类', '供地类', '其他'][idx % 4]
+      const projectCategory = item['项目分类'] || ['政策类', '投资类', '供地类', '其他'][idx % 4]
       return {
         key: item.id,
         index: idx + 1,
@@ -183,6 +186,7 @@ export default function Zaitan() {
         investAmount: item['投资金额（亿元）'] || 0,
         reportTime: item['申报时间'] || '-',
         isEnclave: item['是否飞地园区'] || '否',
+        isKeyProject: item['是否重点在谈项目'],
         isOverflow: item['是否产业外溢'] || (idx % 2 === 0 ? '是' : '否'),
         // ===== 在谈字段（存量行按行号轮转补种子，保证演示有值）=====
         projectCategory,
@@ -194,10 +198,7 @@ export default function Zaitan() {
         isStock: '否',
         registeredCapitalAmount: item['注册资本'] || [0.1, 0.5, 0.08, 0.2][idx % 4],
         chushangType: item['楚商类型'] || ['湖北籍企业家', '武汉校友', '非楚商', '泛楚商'][idx % 4],
-        // 存量行无责任单位时给默认种子，保证演示展示有值
-        responsibleUnits: normalizeResponsibleUnits(item['责任单位']).length
-          ? normalizeResponsibleUnits(item['责任单位'])
-          : [RESPONSIBLE_UNIT_OPTIONS[idx % RESPONSIBLE_UNIT_OPTIONS.length]],
+        ...negotiationUnits(item, mockData.zaitan.indexOf(item)),
         // 当前节点：根据项目分类和投资额获取节点序列，按idx模拟当前推进节点
         currentNode: (() => {
           const nodes = getDecisionNodes(projectCategory, item['投资金额（亿元）'] || 0)
@@ -220,30 +221,8 @@ export default function Zaitan() {
   const doAddSave = async (values) => {
     try {
       setAddLoading(true)
-      const districtProjectCode = generateDistrictCode()
-      const now = new Date()
-      const timeStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-      const fmtDate = (d) => (d && d.format ? d.format('YYYY-MM-DD') : d || '-')
-      const newItem = {
-        id: `zaitan-new-${Date.now()}`,
-        '项目名称': values.projectName,
-        '投资主体': values.investorEntity,
-        '投资金额（亿元）': values.investAmount ?? 0,
-        '责任单位': (values.responsibleUnits || []).join('、'),
-        '内外资': values.capitalNature,
-        '来源地': Array.isArray(values.sourceRegion) ? values.sourceRegion.join(' / ') : (values.sourceRegion || '-'),
-        '产业类别': values.industryType,
-        '行业类别': Array.isArray(values.industryCategory) ? values.industryCategory.join(' / ') : (values.industryCategory || '-'),
-        '项目简介': values.projectDescription || '',
-        '对接时间': fmtDate(values.dockingDate),
-        '企业类别': values.enterpriseCategory || '-',
-        '注册资本': values.registeredCapitalAmount ?? '-',
-        '楚商类型': values.chushangType || '-',
-        '申报人': role ? `${role.deptName}-${role.userName}` : '-',
-        '申报时间': timeStr,
-        '区级项目编码': districtProjectCode,
-        '项目状态': '在谈',
-      }
+      const newItem = addNegotiation(values, { reporter: role ? `${role.deptName}-${role.userName}` : '-' })
+      const districtProjectCode = newItem['区级项目编码']
       setExtraRows(prev => [newItem, ...prev])
       message.success(`在谈项目新增成功，区级项目编码：${districtProjectCode}`)
       setAddModalVisible(false)
@@ -357,10 +336,10 @@ export default function Zaitan() {
       if (filters.domesticForeign && r.domesticForeign !== filters.domesticForeign) return false
       if (filters.projectCategory && r.projectCategory !== filters.projectCategory) return false
       if (filters.currentNode && r.currentNode !== filters.currentNode) return false
+      if (filters.isKeyProject && r.isKeyProject !== filters.isKeyProject) return false
       if (filters.isOverflow && r.isOverflow !== filters.isOverflow) return false
-      if (Array.isArray(filters.responsibleUnits) && filters.responsibleUnits.length > 0) {
-        const units = r.responsibleUnits || []
-        if (!filters.responsibleUnits.some(u => units.includes(u))) return false
+      if (Array.isArray(filters.leadUnit) && filters.leadUnit.length > 0) {
+        if (!filters.leadUnit.includes(r.leadUnit)) return false
       }
       const amt = Number(r.investAmount) || 0
       if (filters.minAmount !== undefined && filters.minAmount !== '' && amt < Number(filters.minAmount)) return false
@@ -392,7 +371,7 @@ export default function Zaitan() {
       projectName: '', industryType: undefined, category: undefined,
       chushangType: undefined, domesticForeign: undefined, projectCategory: undefined,
       minAmount: undefined, maxAmount: undefined, dateRange: null,
-      responsibleUnits: undefined, isOverflow: undefined,
+      leadUnit: undefined, isOverflow: undefined, isKeyProject: undefined,
     })
   }
 
@@ -447,13 +426,15 @@ export default function Zaitan() {
     }
   }
 
-  const handleAssignOk = ({ targets }) => {
+  const handleAssignOk = (values) => {
+    const targets = createAssignments(values)
+    saveAssignments(currentProject.key, [...targets, ...projectAssignments(currentProject.key)])
+    setExtraRows(prev => [...prev])
     setAssignModalVisible(false)
     setCurrentProject(null)
-    // 给每个接收单位发消息（列表页分派的简易处理，不分派记录持久化到详情）
     targets.forEach(t => {
       msgStore.addMessage({
-        toDeptKey: t.unitKey,
+        toDeptKey: t.toDeptKey,
         title: '【协作任务分派】',
         content: `您有一条来自"市投促局"的"${currentProject?.projectName || ''}"协作配合任务，请及时查看并跟进处理。`,
         projectId: String(currentProject?.key || ''),
@@ -484,7 +465,9 @@ export default function Zaitan() {
     message.success('决策节点已更新（demo示意）')
   }
 
-  const handleEditOk = () => {
+  const handleEditOk = (values) => {
+    saveUnits(currentProject.key, values)
+    setExtraRows(prev => [...prev])
     setEditModalVisible(false)
     setCurrentProject(null)
   }
@@ -527,7 +510,7 @@ export default function Zaitan() {
         ? <span style={{ color: '#bfbfbf' }}>-</span>
         : Number(v).toFixed(2)
     }
-    if (col.dataIndex === 'responsibleUnits') {
+    if (col.dataIndex === 'leadUnit' || col.dataIndex === 'coUnits') {
       return renderUnits(v)
     }
     if (col.dataIndex === 'action') {
@@ -647,11 +630,11 @@ export default function Zaitan() {
             onChange={(v) => setFilters({ ...filters, dateRange: v })} />
           <Select
             mode="multiple"
-            placeholder="责任单位"
+            placeholder="牵头单位"
             style={{ width: 220 }}
-            value={filters.responsibleUnits}
-            onChange={(v) => setFilters({ ...filters, responsibleUnits: v })}
-            options={RESPONSIBLE_UNIT_SELECT_GROUPS}
+            value={filters.leadUnit}
+            onChange={(v) => setFilters({ ...filters, leadUnit: v })}
+            options={LEAD_UNIT_SELECT_GROUPS}
             allowClear
             showSearch
             maxTagCount="responsive"
@@ -678,6 +661,9 @@ export default function Zaitan() {
               options={[{ label: '内资', value: '内资' }, { label: '外资', value: '外资' }]} />
             <Select placeholder="是否产业外溢" {...selectCommon} style={{ width: fw }}
               value={filters.isOverflow} onChange={(v) => setFilters({ ...filters, isOverflow: v })}
+              options={[{ label: '是', value: '是' }, { label: '否', value: '否' }]} />
+            <Select placeholder="是否重点在谈项目" {...selectCommon} style={{ width: 180 }}
+              value={filters.isKeyProject} onChange={(v) => setFilters({ ...filters, isKeyProject: v })}
               options={[{ label: '是', value: '是' }, { label: '否', value: '否' }]} />
           </div>
         )}
@@ -830,7 +816,8 @@ export default function Zaitan() {
         open={zhuanQianyueVisible}
         projectData={currentProject}
         onCancel={() => { setZhuanQianyueVisible(false); setCurrentProject(null) }}
-        onOk={() => {
+        onOk={values => {
+          signProject(currentProject, values)
           message.success('转签约成功！项目已进入签约阶段（演示）')
           setZhuanQianyueVisible(false)
           setCurrentProject(null)

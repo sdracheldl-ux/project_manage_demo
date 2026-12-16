@@ -1,3 +1,5 @@
+import { unitFields } from '../store/projectUnits'
+import ProjectUnitFields from './ProjectUnitFields'
 import { useEffect, useState } from 'react'
 import { Modal, Form, Row, Col, Input, InputNumber, Select, Cascader, DatePicker, Radio, Upload, Button, message } from 'antd'
 import { UploadOutlined } from '@ant-design/icons'
@@ -10,7 +12,6 @@ import {
   HQ_ECONOMY_LEVEL1_OPTIONS, HQ_ECONOMY_LEVEL2_OPTIONS,
   DOMESTIC_REGION_OPTIONS, INDUSTRY_CASCADER_OPTIONS,
   AGREEMENT_TYPE_OPTIONS, CAPITAL_UNIT_OPTIONS,
-  RESPONSIBLE_UNIT_SELECT_GROUPS, normalizeResponsibleUnits,
   CITY_CODE_SEEDS,
 } from '../constants/projectEnums'
 
@@ -66,8 +67,6 @@ export default function ZhuanQianyueModal({ open, projectData, onCancel, onOk })
       form.resetFields()
       setAgreementFileList([])
 
-      const rawRu = projectData?.responsibleUnits ?? projectData?.['责任单位']
-      const responsibleUnits = normalizeResponsibleUnits(rawRu === '-' ? '' : rawRu)
 
       // 在谈字段：带出并可改
       const initialValues = {
@@ -82,7 +81,7 @@ export default function ZhuanQianyueModal({ open, projectData, onCancel, onOk })
         secondaryIndustryCategory: toCascader(projectData?.secondaryIndustryCategory),
         projectDescription: clean(projectData?.projectDescription || projectData?.projectDesc),
         investAmount: projectData?.investAmount != null ? projectData.investAmount : projectData?.planInvestAmount,
-        responsibleUnits,
+        ...unitFields(projectData),
         projectCategory: clean(projectData?.projectCategory),
         needInvestAmount: projectData?.needInvestAmount,
         investorEntity: clean(projectData?.investorEntity),
@@ -186,11 +185,7 @@ export default function ZhuanQianyueModal({ open, projectData, onCancel, onOk })
             </Form.Item>
           </Col>
 
-          <Col {...colProps}>
-            <Form.Item label="责任单位" name="responsibleUnits" rules={[{ required: true, message: '请选择责任单位' }]}>
-              <Select mode="multiple" options={RESPONSIBLE_UNIT_SELECT_GROUPS} placeholder="请选择责任单位" showSearch maxTagCount="responsive" />
-            </Form.Item>
-          </Col>
+          <ProjectUnitFields readOnly />
           <Col {...colProps}>
             <Form.Item label="内外资" name="capitalNature" rules={[{ required: true, message: '请选择' }]}>
               <Select options={CAPITAL_NATURE_OPTIONS.map(v => ({ label: v, value: v }))} placeholder="请选择" />

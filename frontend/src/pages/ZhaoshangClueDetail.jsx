@@ -1,3 +1,4 @@
+import { activityReporters } from '../mock/activityReporters'
 import { useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -51,8 +52,6 @@ const ACTIVITY_SEEDS = [
   { id: 'zs-act-4', activityName: '2026东湖论坛·项目签约专场', isHost: true, enterpriseCount: 40, activityDesc: '东湖论坛签约专场，集中签约一批重大产业项目。' },
 ]
 
-const ZS_REPORTERS = ['投促局 王琳', '光电园 易成龙', '投促局 陈卓', '生物城 韩雪']
-
 // 状态种子：与活动详情页 clueStateMap 预设一致
 const STATUS_SEEDS = {
   'zs-clue-1': { status: '跟进中', owner: '李俊', time: '2026-11-05 10:30', remark: '重点项目，请优先跟进' },
@@ -89,7 +88,7 @@ export default function ZhaoshangClueDetail() {
       key: `zs-clue-${idx + 1}`,
       index: idx + 1,
       clueCode: ZS_CLUE_CODE_SEEDS[idx % ZS_CLUE_CODE_SEEDS.length],
-      reporter: ZS_REPORTERS[idx % ZS_REPORTERS.length],
+      ...activityReporters[idx % activityReporters.length],
       projectName: item['项目名称'] || `活动线索项目${idx + 1}`,
       sourceArea: item['来源地'] || '-',
       industryCategory: item['产业类别'] || mockFormValues[idx].industryType, // 产业类别（农业/工业/服务业）
@@ -128,7 +127,7 @@ export default function ZhaoshangClueDetail() {
         id: 'sys-create',
         type: PROGRESS_TYPE.SYSTEM,
         content: `线索流入：招商活动「${activity.activityName}」线索申报，进入待分派`,
-        reporter: project.reporter,
+        reporter: `${project.reporterOrg} ${project.reporter}`,
         updateTime: '2026-11-04 16:20',
       },
     ]
@@ -447,7 +446,7 @@ export default function ZhaoshangClueDetail() {
                     <Descriptions.Item label="项目名称">{project.projectName}</Descriptions.Item>
                     <Descriptions.Item label="所属活动">{activity.activityName}</Descriptions.Item>
                     <Descriptions.Item label="申报人">{project.reporter}</Descriptions.Item>
-                    <Descriptions.Item label="申报单位">{(project.reporter || '').split(' ')[0]}</Descriptions.Item>
+                    <Descriptions.Item label="申报单位">{project.reporterOrg}</Descriptions.Item>
                     <Descriptions.Item label="计划投资总额(亿元)">{formatInvestAmount(project.investAmount)}</Descriptions.Item>
                     <Descriptions.Item label="内外资">{project.capitalNature || '-'}</Descriptions.Item>
                     <Descriptions.Item label="来源地">{project.sourceArea}</Descriptions.Item>

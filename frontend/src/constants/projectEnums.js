@@ -502,10 +502,24 @@ export const RESPONSIBLE_UNIT_GROUPS = [
 export const RESPONSIBLE_UNIT_OPTIONS = RESPONSIBLE_UNIT_GROUPS.reduce((acc, g) => acc.concat(g.options), [])
 
 // 责任单位分组选项（antd Select options 格式：{label, options:[{label,value}]}）
-export const RESPONSIBLE_UNIT_SELECT_GROUPS = RESPONSIBLE_UNIT_GROUPS.map(g => ({
+const toUnitSelectGroups = groups => groups.map(g => ({
   label: g.label,
   options: g.options.map(u => ({ label: u, value: u })),
 }))
+
+export const RESPONSIBLE_UNIT_SELECT_GROUPS = toUnitSelectGroups(RESPONSIBLE_UNIT_GROUPS)
+
+// 牵头单位的填报、筛选和演示数据共用同一范围，协同单位沿用完整字典。
+const leadUnitGroups = RESPONSIBLE_UNIT_GROUPS.filter(group => group.label !== '街道').map(group => {
+  if (group.label === '投促局') return { ...group, options: ['区投促局'] }
+  if (group.label === '国企/平台公司') {
+    return { label: '国企', options: ['高科集团', '省科投', '光谷金控', '光谷交通'] }
+  }
+  if (group.label === '区直部门') return { ...group, label: '部门' }
+  return group
+})
+export const LEAD_UNIT_SELECT_GROUPS = toUnitSelectGroups(leadUnitGroups)
+export const LEAD_UNIT_OPTIONS = leadUnitGroups.flatMap(group => group.options)
 
 // 任意取值 -> 责任单位数组（兼容数组 / 顿号分隔字符串 / 单个字符串 / 空值）
 export function normalizeResponsibleUnits(v) {

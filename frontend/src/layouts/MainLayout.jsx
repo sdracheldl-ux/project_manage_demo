@@ -1,3 +1,4 @@
+import { usePolicyAccess } from '../store/policies'
 import { useState, useMemo } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { Layout, Menu, Avatar, Dropdown, Breadcrumb, Badge, message, Button, Segmented, Select } from 'antd'
@@ -105,6 +106,9 @@ const menuItems = [
     children: [
       { key: '/system/account', icon: <UsergroupAddOutlined />, label: '账号管理' },
       { key: '/system/role', icon: <SafetyCertificateOutlined />, label: '角色管理' },
+      { key: 'business-config', icon: <SettingOutlined />, label: '业务配置', children: [
+        { key: '/system/policy', label: '政策配置' },
+      ] },
       { key: '/system/log', icon: <FileProtectOutlined />, label: '日志管理' },
       { key: '/system/field', icon: <AppstoreOutlined />, label: '字段管理' },
       { key: '/system/overdue', icon: <FieldTimeOutlined />, label: '超期设置' },
@@ -146,6 +150,7 @@ const breadcrumbMap = {
   '/intelligence/enterprise/org': ['产业情报', '热点榜单', '机构投资画像'],
   '/system/account': ['系统管理', '账号管理'],
   '/system/role': ['系统管理', '角色管理'],
+  '/system/policy': ['系统管理', '业务配置', '政策配置'],
   '/system/log': ['系统管理', '日志管理'],
   '/system/field': ['系统管理', '字段管理'],
   '/system/overdue': ['系统管理', '超期设置'],
@@ -180,12 +185,12 @@ export default function MainLayout() {
 
   // 园区账号不展示「线索统计」菜单（线索统计无园区维度，仅投促局/驻外办/全区口径）
   const isPark = !!ROLE_PARK_MAP[role?.deptName]
-  const visibleMenuItems = useMemo(() => {
-    if (!isPark) return menuItems
-    return menuItems.map((m) => (
-      m.key === 'dashboard' ? { ...m, children: m.children.filter((c) => c.key !== '/dashboard/clue') } : m
-    ))
-  }, [isPark])
+  const showPolicy = usePolicyAccess(role)('view')
+  const visibleMenuItems = useMemo(() => menuItems.map(m => {
+    if (isPark && m.key === 'dashboard') return { ...m, children: m.children.filter(c => c.key !== '/dashboard/clue') }
+    if (!showPolicy && m.key === 'system') return { ...m, children: m.children.filter(c => c.key !== 'business-config') }
+    return m
+  }), [isPark, showPolicy])
 
   const realPath = useMemo(() => {
     const h = location.hash || ''

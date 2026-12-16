@@ -1,3 +1,4 @@
+import { archiveUnits, signedRows } from '../store/projectUnits'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Space, Tag, Tooltip, message } from 'antd'
@@ -5,7 +6,7 @@ import { EyeOutlined, AuditOutlined } from '@ant-design/icons'
 import GenericProjectList from '../components/GenericProjectList'
 import TuikuAuditModal from '../components/TuikuAuditModal'
 import mockData from '../mock/data.json'
-import { RESPONSIBLE_UNIT_OPTIONS, normalizeResponsibleUnits } from '../constants/projectEnums'
+import { LEAD_UNIT_OPTIONS, normalizeResponsibleUnits } from '../constants/projectEnums'
 import { useViewRole, msgStore, tuikuAuditStore, useTuikuAuditStore } from '../store/viewStore'
 
 const actionLinkStyle = { color: '#1677ff', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 14, cursor: 'pointer' }
@@ -87,7 +88,8 @@ function buildTuikuItem(raw, idx, sourceStage, reason, tuikuTime, tuikuOperator)
     industryType: raw['行业类别（门类）'] || raw['行业类别'] || '-',
     investorEntity: raw['投资主体'] || '-',
     investAmount: raw['投资金额(亿元)'] || raw['投资金额（亿元）'] || 0,
-    responsibleUnits: units.length ? units : [RESPONSIBLE_UNIT_OPTIONS[idx % RESPONSIBLE_UNIT_OPTIONS.length]],
+    leadUnit: units[0] || LEAD_UNIT_OPTIONS[idx % LEAD_UNIT_OPTIONS.length],
+    coUnits: units.slice(1),
     enterpriseNature: raw['企业性质'] || '-',
     domesticForeign: raw['内外资'] || '-',
     projectDesc: raw['项目简介'] || '',
@@ -105,6 +107,7 @@ export function buildTuikuList() {
 
   // 签约阶段退库审核记录（动态：待审核/已退库/已驳回，含驳回保留展示）
   tuikuAuditStore.getAuditList().forEach((a) => {
+    const source = signedRows.get(a.projectId) || mockData.qianyue.find(row => String(row.id) === String(a.projectId))
     items.push({
       key: `tuiku-audit-${a.id}`,
       index: items.length + 1,
@@ -117,7 +120,7 @@ export function buildTuikuList() {
       industryType: '-',
       investorEntity: '-',
       investAmount: 0,
-      responsibleUnits: [],
+      ...archiveUnits(source || {}, mockData.qianyue.indexOf(source)),
       enterpriseNature: '-',
       domesticForeign: '-',
       projectDesc: '',
@@ -218,7 +221,8 @@ export default function Tuiku() {
     { key: 'investAmount', title: '投资金额(亿元)', dataIndex: 'investAmount', width: 120, align: 'right',
       render: (v) => Number(v) > 0 ? <span style={{ fontWeight: 600 }}>{Number(v).toFixed(2)}</span> : <span style={{ color: '#bfbfbf' }}>-</span>
     },
-    { key: 'responsibleUnits', title: '责任单位', dataIndex: 'responsibleUnits', width: 200,
+    { key: 'leadUnit', title: '牵头单位', dataIndex: 'leadUnit', width: 160, render: v => renderUnits(v) },
+    { key: 'coUnits', title: '协同单位', dataIndex: 'coUnits', width: 200,
       render: (v) => renderUnits(v)
     },
     { key: 'industryCategory', title: '产业类别', dataIndex: 'industryCategory', width: 90, align: 'center',

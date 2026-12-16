@@ -1,3 +1,5 @@
+import { plans, movedPlans, planUnits, unitFields } from '../store/projectUnits'
+import ProjectUnitFields from '../components/ProjectUnitFields'
 import { useState, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Tag, Tooltip, Space, Divider, Modal, Form, Input, InputNumber, Select, Cascader, Row, Col, message, Dropdown, Alert, Button } from 'antd'
@@ -10,7 +12,7 @@ import ImportModal from '../components/ImportModal'
 import mockData from '../mock/data.json'
 import { checkDuplicates, buildMouhuaZaitanLib } from '../utils/duplicateCheck'
 import { useImported } from '../store/viewStore'
-import { RESPONSIBLE_UNIT_SELECT_GROUPS, RESPONSIBLE_UNIT_OPTIONS, normalizeResponsibleUnits, generateDistrictCode, DISTRICT_CODE_SEEDS } from '../constants/projectEnums'
+import { LEAD_UNIT_SELECT_GROUPS, LEAD_UNIT_OPTIONS, normalizeResponsibleUnits, generateDistrictCode, DISTRICT_CODE_SEEDS } from '../constants/projectEnums'
 
 const { TextArea } = Input
 const { Option } = Select
@@ -492,7 +494,7 @@ export default function Mouhua() {
   const [addLoading, setAddLoading] = useState(false)
   const [form] = Form.useForm()
   const [progressForm] = Form.useForm()
-  const [extraDataList, setExtraDataList] = useState([])
+  const [extraDataList, setExtraDataList] = useState(() => [...plans.values()])
   const [progressModalVisible, setProgressModalVisible] = useState(false)
   const [progressLoading, setProgressLoading] = useState(false)
   const [transferModalVisible, setTransferModalVisible] = useState(false)
@@ -538,7 +540,7 @@ export default function Mouhua() {
       projectDesc: item['项目简介'] || '-',
       investorEntity: item['投资主体'] || '-',
       investAmount: item['投资金额（亿元）'] || mockFormValues[idx].investAmount,
-      responsibleUnits: [RESPONSIBLE_UNIT_OPTIONS[idx % RESPONSIBLE_UNIT_OPTIONS.length]],
+      leadUnit: LEAD_UNIT_OPTIONS[idx % LEAD_UNIT_OPTIONS.length], coUnits: [],
       enterpriseNature: item['企业性质'] || '-',
       mouhuaType: MOUHUA_TYPES[idx % MOUHUA_TYPES.length],
       mouhuaSource: MOUHUA_SOURCES[idx % MOUHUA_SOURCES.length],
@@ -562,7 +564,7 @@ export default function Mouhua() {
         projectDesc: p['项目简介'] || '-',
         investorEntity: p['投资主体'] || '-',
         investAmount: p['投资金额（亿元）'] ?? p['投资金额(亿元)'] ?? '-',
-        responsibleUnits: ['-'],
+        coUnits: [],
         enterpriseNature: p['企业性质'] || '-',
         mouhuaType: '-',
         mouhuaSource: '批量导入',
@@ -571,7 +573,7 @@ export default function Mouhua() {
         projectCategory: '-',
       }))
       : []
-    return [...base, ...importedRows, ...extraDataList].filter(item => !transferredKeys.includes(item.key))
+    return [...base, ...importedRows, ...extraDataList].filter(item => !movedPlans.has(item.key) && !transferredKeys.includes(item.key)).map(row => ({ ...row, ...planUnits(row) }))
   }, [extraDataList, transferredKeys, imported])
 
   // ===== 板块概述（实时统计）：让用户一眼掌握谋划库核心信息 =====
@@ -628,7 +630,8 @@ export default function Mouhua() {
     { key: 'investAmount', title: '计划投资总额(亿元)', dataIndex: 'investAmount', width: 140, align: 'right', sorter: true,
       render: (v) => <span style={{ fontWeight: 600 }}>{Number(v).toFixed(2)}</span>
     },
-    { key: 'responsibleUnits', title: '责任单位', dataIndex: 'responsibleUnits', width: 220, ellipsis: true,
+    { key: 'leadUnit', title: '牵头单位', dataIndex: 'leadUnit', width: 160, render: v => renderUnits(v) },
+    { key: 'coUnits', title: '协同单位', dataIndex: 'coUnits', width: 220, ellipsis: true,
       render: (v) => renderUnits(v)
     },
     { key: 'reportTime', title: '申报时间', dataIndex: 'reportTime', width: 120, align: 'center' },
@@ -679,7 +682,7 @@ export default function Mouhua() {
   ], [])
 
   const extraFilters = [
-    { key: 'responsibleUnits', dataIndex: 'responsibleUnits', label: '责任单位', type: 'select', multiple: true, options: RESPONSIBLE_UNIT_SELECT_GROUPS },
+    { key: 'leadUnit', dataIndex: 'leadUnit', label: '牵头单位', type: 'select', multiple: true, options: LEAD_UNIT_SELECT_GROUPS },
   ]
 
   const handleAdd = () => {
@@ -706,6 +709,7 @@ export default function Mouhua() {
 
   const handleTransferOk = () => {
     if (currentTransferProject) {
+      movedPlans.add(currentTransferProject.key)
       setTransferredKeys(prev => [...prev, currentTransferProject.key])
     }
     setTransferModalVisible(false)
@@ -738,13 +742,14 @@ export default function Mouhua() {
         industryType: industryLabel,
         projectDesc: values.projectDescription,
         investAmount: values.investAmount,
-        responsibleUnits: values.responsibleUnits || [],
+        ...unitFields(values),
         enterpriseNature: '-',
         mouhuaSource: '区级自主谋划',
         reportTime: timeStr,
         auditStatus: '待审核',
         _formValues: { ...values },
       }
+      plans.set(newItem.key, newItem)
       setExtraDataList(prev => [newItem, ...prev])
       message.success(`谋划项目新增成功，区级项目编码：${districtProjectCode}`)
       setAddModalVisible(false)
@@ -917,11 +922,7 @@ export default function Mouhua() {
                 <InputNumber style={{ width: '100%' }} placeholder="请输入" min={0} precision={2} addonAfter="亿元" />
               </Form.Item>
             </Col>
-            <Col span={12}>
-              <Form.Item label="责任单位" name="responsibleUnits" rules={[{ required: true, message: '请选择责任单位（至少1个）' }]}>
-                <Select mode="multiple" options={RESPONSIBLE_UNIT_SELECT_GROUPS} placeholder="请选择责任单位" showSearch allowClear maxTagCount="responsive" />
-              </Form.Item>
-            </Col>
+            <ProjectUnitFields />
             <Col span={24}>
               <Form.Item label="项目简介" name="projectDescription" labelCol={{ span: 4 }} wrapperCol={{ span: 20 }} rules={[{ required: true, message: '请输入项目简介' }, { max: 999, message: '项目简介不超过999个字符' }]}>
                 <TextArea rows={4} placeholder="请输入项目简介，最多999字" maxLength={999} showCount />

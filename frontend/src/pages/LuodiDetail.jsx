@@ -1,3 +1,6 @@
+import { landingRow, saveLanding, specialOptions, usePolicies } from '../store/policies'
+import { PolicyTags } from '../components/LandingPolicyFields'
+import { archiveUnits, landedRows } from '../store/projectUnits'
 import { useState, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
@@ -13,7 +16,7 @@ import ProgressTimeline from '../components/ProgressTimeline'
 import ProgressSummaryModal from '../components/ProgressSummaryModal'
 import { useViewRole, transferStore } from '../store/viewStore'
 import { findUnitByKey } from '../constants/assignConfig'
-import { RESPONSIBLE_UNIT_OPTIONS, normalizeResponsibleUnits, CITY_CODE_SEEDS } from '../constants/projectEnums'
+import { normalizeResponsibleUnits, CITY_CODE_SEEDS } from '../constants/projectEnums'
 import {
   COLORS,
   sectionTitleStyle,
@@ -40,17 +43,14 @@ function formatDate(d) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
-// 责任单位 Tag 渲染（最多3个，超出+N；空值回退 '-'）
+// 详情展示全部单位
 const renderUnits = (v) => {
   const list = normalizeResponsibleUnits(v)
   if (list.length === 0) return emptyTag('')
   const unitTagStyle = { background: '#e6f4ff', color: '#1677ff', border: '1px solid #91caff', margin: 0 }
-  const shown = list.slice(0, 3)
-  const rest = list.length - shown.length
   return (
     <Space size={4} wrap>
-      {shown.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
-      {rest > 0 && <Tag style={unitTagStyle}>+{rest}</Tag>}
+      {list.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
     </Space>
   )
 }
@@ -60,18 +60,16 @@ export default function LuodiDetail() {
   const navigate = useNavigate()
   const { role, isSponsor, myDeptKey } = useViewRole()
 
-  // 构造mock项目数据（从luodi mock数据读取；详情=签约阶段全部字段+落地2字段，新口径）
+  const { items } = usePolicies()
   const [project, setProject] = useState(() => {
     const rawIndex = mockData.luodi.findIndex(i => String(i.id) === String(id))
-    const item = rawIndex >= 0 ? mockData.luodi[rawIndex] : mockData.luodi[0]
+    const item = landingRow(landedRows.get(id) || mockData.luodi[rawIndex] || mockData.luodi[0])
     const rowIdx = rawIndex >= 0 ? rawIndex : 0
     const registerCapitalYi = Number(item['注册资本(亿元)'] || 0)
-    const units = normalizeResponsibleUnits(item['责任单位'] || item.responsibleUnits)
-    const responsibleUnits = units.length ? units : [RESPONSIBLE_UNIT_OPTIONS[rowIdx % RESPONSIBLE_UNIT_OPTIONS.length]]
     return {
       key: String(item.id || id),
       _raw: item,
-      responsibleUnits,
+      ...archiveUnits(item, rowIdx),
       projectCode: item['编号'] || '-',
       cityProjectCode: item['市级项目编码'] || CITY_CODE_SEEDS[rowIdx % CITY_CODE_SEEDS.length],
       projectName: item['项目名称'] || '-',
@@ -125,7 +123,7 @@ export default function LuodiDetail() {
 
   const [activeTab, setActiveTab] = useState('basic')
   const [editModalVisible, setEditModalVisible] = useState(false)
-  const [formValues, setFormValues] = useState(undefined)
+  const specialName = specialOptions(items, true).find(p => p.value === project._raw.specialId)?.label
   const [aiVisible, setAiVisible] = useState(false)
 
   // 进展列表（只读历史进展：落地为最终阶段，不再新增进展，仅保留各阶段历史记录与系统事件）
@@ -193,7 +191,7 @@ export default function LuodiDetail() {
   ])
 
   // 分派记录（落地项目不再涉及分派，历史记录只读展示）
-  const [assignList] = useState([
+  const [assignList] = useState(project._raw.assignments ?? [
     {
       id: 'a-fgj', toDeptKey: 'fgj', fromDeptName: '市投促局', toDeptName: '发改局',
       assignTime: '2026-07-02 10:00',
@@ -240,9 +238,10 @@ export default function LuodiDetail() {
   const handleEditOk = (values) => {
     const fmt = (v) => (v && typeof v === 'object' && v.format ? v.format('YYYY-MM-DD') : v)
     // 持久化本次编辑值（日期格式化存储，避免 dayjs 对象）
-    setFormValues({ startWorkType: values.startWorkType, startDate: fmt(values.startDate) })
+    const patch = saveLanding(project.key, values)
     setProject(prev => ({
       ...prev,
+      _raw: { ...prev._raw, ...patch },
       startWorkType: values.startWorkType || prev.startWorkType,
       startWorkDate: values.startDate ? fmt(values.startDate) : prev.startWorkDate,
     }))
@@ -302,7 +301,8 @@ export default function LuodiDetail() {
                 <div style={sectionTitleStyle}>项目基础信息</div>
                 <Descriptions {...baseDescriptionsProps} style={{ marginBottom: 24 }}>
                   <Descriptions.Item label="项目名称" span={2}>{emptyTag(project.projectName)}</Descriptions.Item>
-                  <Descriptions.Item label="责任单位" span={2}>{renderUnits(project.responsibleUnits)}</Descriptions.Item>
+                  <Descriptions.Item label="牵头单位">{renderUnits(project.leadUnit)}</Descriptions.Item>
+                  <Descriptions.Item label="协同单位" span={2}>{renderUnits(project.coUnits)}</Descriptions.Item>
                   <Descriptions.Item label="区级项目编码">{emptyTag(project.projectCode)}</Descriptions.Item>
                   <Descriptions.Item label="市级项目编码">{emptyTag(project.cityProjectCode)}</Descriptions.Item>
                   <Descriptions.Item label="内外资">{emptyTag(project.capitalNature)}</Descriptions.Item>
@@ -385,6 +385,12 @@ export default function LuodiDetail() {
                     ) : emptyTag(project.startWorkType)}
                   </Descriptions.Item>
                   <Descriptions.Item label="开工/开业时间">{emptyTag(project.startWorkDate)}</Descriptions.Item>
+                  <Descriptions.Item label="落地政策" span={3}><PolicyTags types={project._raw.policyTypes} /></Descriptions.Item>
+                  <Descriptions.Item label="一企一策">{project._raw.onePolicy ?? (project._raw.policyTypes?.includes('一企一策') ? '是' : '-')}</Descriptions.Item>
+                  {project._raw.specialId && <Descriptions.Item label="重大专项" span={3}>{specialName || '-'}</Descriptions.Item>}
+                  {!!project._raw.benefits?.length && <Descriptions.Item label="普惠政策" span={3}>
+                    <Space direction="vertical" size={2}>{project._raw.benefits.map((name, i) => <span key={i}>{i + 1}. {name}</span>)}</Space>
+                  </Descriptions.Item>}
                 </Descriptions>
               </div>
             ),
@@ -501,7 +507,7 @@ export default function LuodiDetail() {
       {/* 编辑落地信息弹窗（前期阶段字段只读，仅落地阶段字段可编辑） */}
       <LuodiEditModal
         open={editModalVisible}
-        projectData={{ ...project._raw, responsibleUnits: project.responsibleUnits, _formValues: formValues }}
+        projectData={project._raw}
         onCancel={() => setEditModalVisible(false)}
         onOk={handleEditOk}
       />

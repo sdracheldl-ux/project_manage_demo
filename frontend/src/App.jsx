@@ -1,3 +1,4 @@
+import Policy from './pages/system/Policy'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
 import Mouhua from './pages/Mouhua'
@@ -94,6 +95,7 @@ function App() {
         <Route path="intelligence/enterprise/org/:orgId" element={<OrgInvestDetail />} />
         <Route path="system/account" element={<Account />} />
         <Route path="system/role" element={<Role />} />
+        <Route path="system/policy" element={<Policy />} />
         <Route path="system/log" element={<Log />} />
         <Route path="system/field" element={<Field />} />
         <Route path="system/overdue" element={<Overdue />} />

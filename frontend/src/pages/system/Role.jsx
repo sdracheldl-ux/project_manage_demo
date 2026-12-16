@@ -1,3 +1,5 @@
+import { policyActions, policyKeys, saveRoles, usePolicies } from '../../store/policies'
+import { useViewRole } from '../../store/viewStore'
 import { useState, useMemo } from 'react'
 import {
   Table,
@@ -55,6 +57,9 @@ const PERMISSION_TREE = [
     children: [
       { title: '账号管理', key: 'sys_account' },
       { title: '角色管理', key: 'sys_role' },
+      { title: '业务配置', key: 'business_config', children: [
+        { title: '政策配置', key: 'policy_config', children: policyActions },
+      ] },
       { title: '日志管理', key: 'sys_log' },
       { title: '字段管理', key: 'sys_field' },
       { title: '超期设置', key: 'sys_overdue' },
@@ -77,7 +82,7 @@ const ALL_PERMISSION_KEYS = findAllKeys(PERMISSION_TREE)
 const MOCK_DATA = [
   { key: 1, name: '系统管理员', desc: '拥有系统所有功能权限，可管理所有模块', userCount: 2, createdAt: '2025-01-10 09:00:00', permissions: ALL_PERMISSION_KEYS },
   { key: 2, name: '区级领导', desc: '可查看所有项目数据及统计看板，研判裁决权限', userCount: 5, createdAt: '2025-01-10 09:00:00', permissions: ['project_zaitan', 'project_yanpan', 'project_qianyue', 'project_luodi', 'project_tuiku', 'project_mouhua', 'dash_project', 'dash_perf'] },
-  { key: 3, name: '区投促局', desc: '负责项目全流程管理、数据维护及部门协调', userCount: 8, createdAt: '2025-01-15 10:00:00', permissions: ['project_zaitan', 'project_yanpan', 'project_qianyue', 'project_luodi', 'project_tuiku', 'project_mouhua', 'dash_project', 'perf_input', 'perf_view', 'sys_field', 'sys_overdue', 'sys_notice'] },
+  { key: 3, name: '区投促局', desc: '负责项目全流程管理、数据维护及部门协调', userCount: 8, createdAt: '2025-01-15 10:00:00', permissions: ['project_zaitan', 'project_yanpan', 'project_qianyue', 'project_luodi', 'project_tuiku', 'project_mouhua', 'dash_project', 'perf_input', 'perf_view', 'sys_field', 'sys_overdue', 'sys_notice', ...policyKeys] },
   { key: 4, name: '园区管理员', desc: '管理本园区项目数据，查看统计信息', userCount: 6, createdAt: '2025-02-01 14:00:00', permissions: ['project_zaitan', 'project_qianyue', 'project_luodi', 'dash_project', 'perf_view'] },
   { key: 5, name: '项目专员', desc: '负责具体项目信息录入、进展汇报', userCount: 12, createdAt: '2025-02-15 09:30:00', permissions: ['project_zaitan', 'project_qianyue', 'project_luodi', 'project_mouhua', 'perf_input'] },
 ]
@@ -90,7 +95,10 @@ export default function Role() {
   const [permRecord, setPermRecord] = useState(null)
   const [checkedKeys, setCheckedKeys] = useState([])
   const [form] = Form.useForm()
-  const [data, setData] = useState(MOCK_DATA)
+  const { role } = useViewRole()
+  const { roles } = usePolicies()
+  const data = roles || MOCK_DATA
+  const setData = update => saveRoles(update(data))
 
   const pageData = useMemo(() => {
     const start = (pagination.current - 1) * pagination.pageSize
@@ -143,6 +151,11 @@ export default function Role() {
   }
 
   const handlePermModalOk = () => {
+    if (!role.isSponsor) return
+    if (!checkedKeys.includes('policy_view') && checkedKeys.some(k => policyKeys.includes(k))) {
+      message.warning('请同时勾选政策配置的查看权限')
+      return
+    }
     setData(prev => prev.map(item =>
       item.key === permRecord.key ? { ...item, permissions: checkedKeys } : item
     ))
@@ -160,7 +173,7 @@ export default function Role() {
     { title: '创建时间', dataIndex: 'createdAt', key: 'createdAt', width: 180, align: 'center' },
     {
       title: '操作', key: 'action', width: 240, align: 'center', fixed: 'right',
-      render: (_, record) => (
+      render: (_, record) => !role.isSponsor ? null : (
         <Space size={0} split={<span style={{ color: '#d9d9d9', margin: '0 6px' }}>|</span>}>
           <span className="action-link" onClick={() => handleConfigPerm(record)}>
             <SafetyOutlined /> 权限配置
@@ -188,7 +201,7 @@ export default function Role() {
     <div className="page-container">
       <div className="filter-bar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
+          <Button type="primary" disabled={!role.isSponsor} icon={<PlusOutlined />} onClick={handleAdd}>
             新增角色
           </Button>
           <Button icon={<ReloadOutlined />} onClick={() => message.info('刷新成功')}>
@@ -265,6 +278,7 @@ export default function Role() {
           background: '#fafafa',
         }}>
           <Tree
+            key={permRecord?.key}
             checkable
             defaultExpandAll
             checkedKeys={checkedKeys}

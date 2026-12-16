@@ -1,3 +1,5 @@
+import { unitFields } from '../store/projectUnits'
+import ProjectUnitFields from './ProjectUnitFields'
 import { useEffect, useState } from 'react'
 import { Modal, Form, Row, Col, Input, InputNumber, Select, Cascader, DatePicker, Radio, message } from 'antd'
 import dayjs from 'dayjs'
@@ -5,7 +7,6 @@ import {
   PROJECT_CATEGORY_OPTIONS, CAPITAL_NATURE_OPTIONS, INDUSTRY_TYPE_OPTIONS,
   ENTERPRISE_CATEGORY_OPTIONS, CHUSHANG_TYPE_OPTIONS,
   INDUSTRY_CASCADER_OPTIONS, DOMESTIC_REGION_OPTIONS, FOREIGN_COUNTRY_OPTIONS,
-  RESPONSIBLE_UNIT_SELECT_GROUPS, normalizeResponsibleUnits,
 } from '../constants/projectEnums'
 
 const { TextArea } = Input
@@ -51,7 +52,7 @@ export default function ZaitanEditModal({ open, onCancel, onOk, projectData }) {
       // 优先从 _formValues 取；否则兼容详情页/列表页字段别名回填
       const g = (formKey, ...aliases) => {
         if (fv[formKey] !== undefined) return fv[formKey]
-        for (const k of aliases) {
+        for (const k of aliases.length ? aliases : [formKey]) {
           if (projectData[k] !== undefined && projectData[k] !== null) return projectData[k]
         }
         return undefined
@@ -68,9 +69,9 @@ export default function ZaitanEditModal({ open, onCancel, onOk, projectData }) {
         industryCategory: toCascader(g('industryCategory', 'industryType')),
         secondaryIndustryCategory: toCascader(g('secondaryIndustryCategory')),
         investorEntity: clean(g('investorEntity', 'investorEntity')),
-        dockingDate: toDayjs(g('dockingDate', 'contactTime')),
+        dockingDate: toDayjs(g('dockingDate', 'contactTime', 'dockingDate')),
         investAmount: g('investAmount', 'investAmount'),
-        responsibleUnits: normalizeResponsibleUnits(g('responsibleUnits', 'responsibleUnits')),
+        ...unitFields(projectData),
         enterpriseCategory: clean(g('enterpriseCategory')),
         isStock: g('isStock') || '否',
         registeredCapitalAmount: g('registeredCapitalAmount', 'registerCapital'),
@@ -210,18 +211,7 @@ export default function ZaitanEditModal({ open, onCancel, onOk, projectData }) {
               <InputNumber style={{ width: '100%' }} placeholder="请输入" min={0} precision={2} addonAfter="亿元" />
             </Form.Item>
           </Col>
-          <Col {...colProps}>
-            <Form.Item label="责任单位" name="responsibleUnits" rules={[{ required: true, message: '请选择责任单位（至少1个）' }]}>
-              <Select
-                mode="multiple"
-                options={RESPONSIBLE_UNIT_SELECT_GROUPS}
-                placeholder="请选择责任单位"
-                showSearch
-                allowClear
-                maxTagCount="responsive"
-              />
-            </Form.Item>
-          </Col>
+          <ProjectUnitFields assigned={projectData?.assigned} />
 
           <Col {...colProps}>
             <Form.Item label="企业类别" name="enterpriseCategory">

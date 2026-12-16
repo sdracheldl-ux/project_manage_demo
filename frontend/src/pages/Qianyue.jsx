@@ -1,3 +1,4 @@
+import { archiveUnits, unitFields, signedRows, landProject } from '../store/projectUnits'
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Space, Tooltip, Divider, Dropdown, Modal, Form, Input, message, Tag } from 'antd'
@@ -17,8 +18,7 @@ import ImportModal from '../components/ImportModal'
 import TransferQianyueModal from '../components/TransferQianyueModal'
 import mockData from '../mock/data.json'
 import {
-  RESPONSIBLE_UNIT_SELECT_GROUPS,
-  RESPONSIBLE_UNIT_OPTIONS,
+  LEAD_UNIT_SELECT_GROUPS,
   normalizeResponsibleUnits,
   CITY_CODE_SEEDS,
   DISTRICT_CODE_SEEDS,
@@ -52,12 +52,6 @@ function renderUnits(v) {
   )
 }
 
-// 行数据责任单位：有值用原值；无值给默认种子（避免改 data.json）
-function seedResponsibleUnits(v, idx) {
-  const arr = normalizeResponsibleUnits(v === '-' ? '' : v)
-  return arr.length ? arr : [RESPONSIBLE_UNIT_OPTIONS[idx % RESPONSIBLE_UNIT_OPTIONS.length]]
-}
-
 export default function Qianyue() {
   const navigate = useNavigate()
   const { isSponsor } = useViewRole()
@@ -86,6 +80,7 @@ export default function Qianyue() {
     // Excel导入成功的项目置顶展示；审核通过（已退库）的项目从列表移除
     const raw = [
       ...(imported?.stage === 'qianyue' ? imported.successProjects : []),
+      ...signedRows.values(),
       ...mockData.qianyue,
     ].filter(item => tuikuAuditStore.getByProject(item.id)?.status !== 'approved')
     return raw.map((item, idx) => ({
@@ -105,7 +100,7 @@ export default function Qianyue() {
       industryCategory: item['产业类别'] || '-',
       industryType: item['行业类别（门类）'] || '-',
       domesticForeign: item['内外资'] || '-',
-      responsibleUnits: seedResponsibleUnits(item['责任单位'], idx),
+      ...archiveUnits(item, mockData.qianyue.indexOf(item)),
       _raw: item,
     }))
   }, [imported, audits])
@@ -149,7 +144,7 @@ export default function Qianyue() {
 
   const handleDetail = (record) => navigate(`/project/qianyue/detail/${record.key}`)
   const handleEdit = (record) => {
-    setCurrentProject(record._raw)
+    setCurrentProject({ ...record._raw, ...unitFields(record) })
     setEditVisible(true)
   }
   const handleReport = (record) => {
@@ -175,12 +170,13 @@ export default function Qianyue() {
       content: `确定将项目「${record.projectName}」推进至落地阶段吗？需要补充落地阶段必填字段。`,
       okText: '去补充信息', cancelText: '取消',
       onOk: () => {
-        setLuodiProject(record._raw)
+        setLuodiProject({ ...record._raw, ...unitFields(record) })
         setLuodiVisible(true)
       },
     })
   }
-  const handleLuodiOk = () => {
+  const handleLuodiOk = values => {
+    landProject(luodiProject, values)
     message.success('已推进至落地阶段')
     setLuodiVisible(false)
     setLuodiProject(null)
@@ -246,7 +242,8 @@ export default function Qianyue() {
     },
     { key: 'signDate', title: '协议签订时间', dataIndex: 'signDate', width: 110, align: 'center' },
     { key: 'agreementType', title: '协议类型', dataIndex: 'agreementType', width: 100, align: 'center' },
-    { key: 'responsibleUnits', title: '责任单位', dataIndex: 'responsibleUnits', width: 170,
+    { key: 'leadUnit', title: '牵头单位', dataIndex: 'leadUnit', width: 160, render: v => renderUnits(v) },
+    { key: 'coUnits', title: '协同单位', dataIndex: 'coUnits', width: 170,
       render: (v) => renderUnits(v)
     },
     { key: 'reporter', title: '申报人', dataIndex: 'reporter', width: 90, align: 'center' },
@@ -302,7 +299,7 @@ export default function Qianyue() {
       { label: '内资', value: '内资' },
       { label: '外资', value: '外资' },
     ]},
-    { key: 'responsibleUnits', dataIndex: 'responsibleUnits', label: '责任单位', type: 'select', multiple: true, options: RESPONSIBLE_UNIT_SELECT_GROUPS },
+    { key: 'leadUnit', dataIndex: 'leadUnit', label: '牵头单位', type: 'select', multiple: true, options: LEAD_UNIT_SELECT_GROUPS },
     { key: 'agreementType', label: '协议类型', type: 'select', options: [
       { label: '投资协议', value: '投资协议' },
       { label: '框架协议', value: '框架协议' },

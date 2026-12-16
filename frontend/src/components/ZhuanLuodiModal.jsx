@@ -1,3 +1,4 @@
+import LandingPolicyFields from './LandingPolicyFields'
 import { useEffect } from 'react'
 import { Modal, Form, Row, Col, Input, Select, DatePicker, Descriptions } from 'antd'
 import dayjs from 'dayjs'
@@ -44,6 +45,9 @@ export default function ZhuanLuodiModal({ open, projectData, onCancel, onOk }) {
       form.resetFields()
       const fv = projectData._formValues || {}
       form.setFieldsValue({
+        onePolicy: projectData.onePolicy ?? (projectData.policyTypes?.includes('一企一策') ? '是' : undefined),
+        specialId: projectData.specialId,
+        benefits: projectData.benefits?.length ? [...projectData.benefits] : [''],
         // 已填过的落地字段带出（编辑场景兜底）
         startWorkType: clean(fv.startWorkType ?? projectData.startWorkType ?? projectData['开工开业类型']),
         startDate: toDayjs(fv.startDate ?? projectData.startDate ?? projectData['开工/业时间']),
@@ -114,6 +118,7 @@ export default function ZhuanLuodiModal({ open, projectData, onCancel, onOk }) {
             </Form.Item>
           </Col>
         </Row>
+        <LandingPolicyFields form={form} initialId={projectData?.specialId} />
       </Form>
     </Modal>
   )

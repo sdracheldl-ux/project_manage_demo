@@ -1,3 +1,4 @@
+import LandingPolicyFields from './LandingPolicyFields'
 import { useEffect } from 'react'
 import { Modal, Form, Row, Col, Select, DatePicker, Descriptions } from 'antd'
 import dayjs from 'dayjs'
@@ -6,7 +7,7 @@ import { START_WORK_TYPE_OPTIONS, CITY_CODE_SEEDS } from '../constants/projectEn
 /**
  * 编辑落地信息弹窗：与「签约转落地」弹窗同构。
  * - 签约阶段信息只读回显；
- * - 仅可编辑落地阶段 2 个字段（开工开业类型、开工/开业时间）；
+ * - 可编辑开工开业信息和落地政策；
  * - 打开时带出已填写的开工信息（优先编辑持久化值，兜底 mock 原始字段）。
  */
 export default function LuodiEditModal({ open, projectData, onCancel, onOk }) {
@@ -44,6 +45,9 @@ export default function LuodiEditModal({ open, projectData, onCancel, onOk }) {
       form.resetFields()
       const fv = projectData._formValues || {}
       form.setFieldsValue({
+        onePolicy: projectData.onePolicy ?? (projectData.policyTypes?.includes('一企一策') ? '是' : undefined),
+        specialId: projectData.specialId,
+        benefits: projectData.benefits?.length ? [...projectData.benefits] : [''],
         // 带出已填写的开工信息（编辑持久化值优先，mock 原始字段兜底）
         startWorkType: clean(fv.startWorkType ?? projectData.startWorkType ?? projectData['开工开业类型']),
         startDate: toDayjs(fv.startDate ?? projectData.startDate ?? projectData['开工/业时间']),
@@ -114,6 +118,7 @@ export default function LuodiEditModal({ open, projectData, onCancel, onOk }) {
             </Form.Item>
           </Col>
         </Row>
+        <LandingPolicyFields form={form} initialId={projectData?.specialId} />
       </Form>
     </Modal>
   )

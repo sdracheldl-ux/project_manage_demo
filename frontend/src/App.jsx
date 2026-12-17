@@ -1,6 +1,6 @@
 import { showBusinessConfig } from './store/policies'
 import Policy from './pages/system/Policy'
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import MainLayout from './layouts/MainLayout'
 import Mouhua from './pages/Mouhua'
 import MouhuaDetail from './pages/MouhuaDetail'
@@ -48,6 +48,12 @@ import IndustryRankings from './pages/enterprise/IndustryRankings'
 import OrgInvestDetail from './pages/enterprise/OrgInvestDetail'
 import ReportEditor from './pages/enterprise/ReportEditor'
 
+// 连续打开不同线索时，按路由重新加载详情，避免沿用上一条的分派状态。
+function ClueDetailRoute({ page: Page }) {
+  const { pathname, search } = useLocation()
+  return <Page key={pathname + search} />
+}
+
 function App() {
   return (
     <Routes>
@@ -60,12 +66,12 @@ function App() {
         <Route path="project/mouhua" element={<Mouhua />} />
         <Route path="project/mouhua/detail/:id" element={<MouhuaDetail />} />
         <Route path="project/zhuwai" element={<Zhuwai />} />
-        <Route path="project/zhuwai/detail/:id" element={<ZhuwaiDetail />} />
+        <Route path="project/zhuwai/detail/:id" element={<ClueDetailRoute page={ZhuwaiDetail} />} />
         <Route path="project/zhaoshang" element={<ZhaoshangList />} />
         <Route path="project/zhaoshang/detail/:activityId" element={<ZhaoshangDetail />} />
-        <Route path="project/zhaoshang/clue/:clueId" element={<ZhaoshangClueDetail />} />
+        <Route path="project/zhaoshang/clue/:clueId" element={<ClueDetailRoute page={ZhaoshangClueDetail} />} />
         <Route path="project/daily" element={<DailyClueList />} />
-        <Route path="project/daily/clue/:clueId" element={<DailyClueDetail />} />
+        <Route path="project/daily/clue/:clueId" element={<ClueDetailRoute page={DailyClueDetail} />} />
         <Route path="project/zaitan" element={<Zaitan />} />
         <Route path="project/zaitan/detail/:id" element={<ZaitanDetail />} />
         <Route path="project/qianyue" element={<Qianyue />} />

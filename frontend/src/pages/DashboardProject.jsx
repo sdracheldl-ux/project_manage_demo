@@ -18,20 +18,19 @@ import ReactECharts from 'echarts-for-react'
 import * as XLSX from 'xlsx'
 import mockData from '../mock/data.json'
 import { ZS_REPORT_UNIT_GROUPS } from '../constants/projectEnums'
-import { useViewRole } from '../store/viewStore'
+import { projectOwners, ROLE_PARK_MAP, inOwnerScope } from '../store/owners'
+import { plans, movedPlans, negotiations, signedRows, landedRows } from '../store/projectUnits'
+import { useTransferStore, useViewRole } from '../store/viewStore'
 import { statsRangeStore } from '../store/statsRangeStore'
 import { buildDashboardSummary } from '../utils/dashboardSummary'
 import {
   fieldYm,
   filterByRange,
-  parkOf,
-  parkOfFull,
   PARK_ORDER,
   sumOf,
   num,
   fmtMoney,
   fmtDate,
-  matchesSponsorGroup,
 } from '../utils/projectStats'
 import WeeklyUpdatePanel from '../components/WeeklyUpdatePanel'
 
@@ -51,11 +50,18 @@ const ARRIVAL_KEYS = ['当年到位资金情况(亿元)', '到资金额(亿元)'
 const RMB_PER_USD = 7
 const toUsd = (yi) => Math.round(num(yi) * (10000 / RMB_PER_USD))
 
-// 各阶段数据：谋划/在谈 取自 zaitan 数组前4条（与谋划列表页 slice 一致），在谈为其余记录
-const MOUHUA_ROWS = (mockData.zaitan || []).slice(0, 4)
-const ZAITAN_ROWS = (mockData.zaitan || []).slice(4)
-const QIANYUE_ROWS = mockData.qianyue || []
-const LUODI_ROWS = mockData.luodi || []
+// 一行对应一个项目，归属单位只用于匹配，不展开成多行。
+function statsRow(row, stage) {
+  const { owners, ownerNames, ownerUnits } = projectOwners(row, stage)
+  return {
+    ...row,
+    [AMOUNT_KEY]: row[AMOUNT_KEY] ?? row['投资金额（亿元）'] ?? row['计划投资总额(亿元)'] ?? row.investAmount,
+    当前责任人: ownerNames.join('、'), 当前责任单位: ownerUnits.join('、'),
+    groups: owners.map(o => o.group).filter(Boolean),
+    parks: ownerUnits.map(u => ROLE_PARK_MAP[u]).filter(Boolean),
+    sponsor: ownerUnits.includes('区投促局'),
+  }
+}
 
 // 驻外办列表（2026-11 确认：驻外办仅三个招商小组）
 const OVERSEAS_OFFICES = [
@@ -74,21 +80,6 @@ const getOverseasOffice = (it) => {
   }
   return OVERSEAS_OFFICES[hash % 3]
 }
-const ROLE_PARK_MAP = {
-  光谷生物城: '生物城',
-  生物城: '生物城',
-  未来科技城: '未来城',
-  未来城: '未来城',
-  光谷中心城: '中心城',
-  中心城: '中心城',
-  东湖综合保税区: '综保区',
-  综保区: '综保区',
-  光电园: '光电园',
-  服务业园: '服务业园',
-  智造园: '智造园',
-  中华园: '中华园',
-}
-
 const KPI_HINTS = {
   signedCount: '签约审核通过时间落在所选区间与主体内的项目个数',
   signedAmount: 'Σ 投资金额(亿元)，口径同上',
@@ -173,19 +164,15 @@ function ProjectStatsSection() {
   })()
   const [scope, setScope] = useState(defaultScope)
 
-  // 主体候选（数据中出现的园区）
-  const parkOptions = useMemo(() => {
-    const set = new Set()
-    ;[...MOUHUA_ROWS, ...ZAITAN_ROWS, ...QIANYUE_ROWS, ...LUODI_ROWS].forEach((it) => {
-      const p = parkOfFull(it)
-      if (p && p !== '其他') set.add(p)
-    })
-    return [...set].sort((a, b) => {
-      const ia = PARK_ORDER.indexOf(a)
-      const ib = PARK_ORDER.indexOf(b)
-      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib)
-    })
-  }, [])
+  const transfers = useTransferStore()
+  const parkOptions = PARK_ORDER
+  const { MOUHUA_ROWS, ZAITAN_ROWS, QIANYUE_ROWS, LUODI_ROWS } = useMemo(() => ({
+    MOUHUA_ROWS: [...mockData.zaitan.slice(0, 4).filter((_, i) => !movedPlans.has(`mouhua-${i + 1}`)),
+      ...[...plans.values()].filter(row => !movedPlans.has(row.key))].map(row => statsRow(row)),
+    ZAITAN_ROWS: [...negotiations, ...mockData.zaitan].map(row => statsRow(row, 'zaitan')),
+    QIANYUE_ROWS: [...signedRows.values(), ...mockData.qianyue].map(row => statsRow(row, 'qianyue')),
+    LUODI_ROWS: [...landedRows.values(), ...mockData.luodi].map(row => statsRow(row)),
+  }), [transfers])
 
   // ===== 时间区间 =====
   const dataBounds = useMemo(() => {
@@ -275,15 +262,8 @@ function ProjectStatsSection() {
   // ===== 统计 =====
   const stats = useMemo(() => {
     const inScope = (it) => {
-      if (scope === 'all' || scope === 'sponsor') return true
-      if (subjectType === 'sponsor') return matchesSponsorGroup(it, scope)
-      if (subjectType === 'park') return parkOfFull(it) === scope
-      if (subjectType === 'overseas') {
-        if (scope === 'all_overseas') return true
-        const office = getOverseasOffice(it)
-        return office.key === scope
-      }
-      return true
+      if (subjectType !== 'overseas') return inOwnerScope(it, subjectType, scope)
+      return scope === 'all_overseas' || getOverseasOffice(it).key === scope
     }
 
     // 谋划/在谈为当前在库存量，不随统计区间变化（仅受主体筛选影响）
@@ -318,7 +298,7 @@ function ProjectStatsSection() {
         fdiSet.add(code)
         const amt = num(it[AMOUNT_KEY])
         if ((fdiAmountMap.get(code) || 0) < amt) fdiAmountMap.set(code, amt)
-        if (!fdiCodePark.has(code)) fdiCodePark.set(code, parkOfFull(it))
+        fdiCodePark.set(code, new Set([...(fdiCodePark.get(code) || []), ...it.parks]))
       }
     })
     const arrivalTotal = [...arrivalMap.values()].reduce((s, v) => s + v, 0)
@@ -326,8 +306,7 @@ function ProjectStatsSection() {
     // 园区 FDI 汇总（按编号去重后求和）
     const fdiParkYi = new Map()
     fdiAmountMap.forEach((amt, code) => {
-      const p = fdiCodePark.get(code) || '其他'
-      fdiParkYi.set(p, (fdiParkYi.get(p) || 0) + amt)
+      for (const p of fdiCodePark.get(code)) fdiParkYi.set(p, (fdiParkYi.get(p) || 0) + amt)
     })
     const fdiUsdTotal = toUsd([...fdiAmountMap.values()].reduce((s, v) => s + v, 0))
 
@@ -337,8 +316,7 @@ function ProjectStatsSection() {
     const group = (rows) => {
       const map = Object.fromEntries(PARK_ORDER.map((p) => [p, 0]))
       rows.forEach((it) => {
-        const p = parkOfFull(it)
-        if (map[p] !== undefined) map[p] += num(it[AMOUNT_KEY])
+        for (const p of it.parks) map[p] += num(it[AMOUNT_KEY])
       })
       return PARK_ORDER.map((name) => ({ name, value: map[name] }))
         .sort((a, b) => b.value - a.value)
@@ -381,7 +359,7 @@ function ProjectStatsSection() {
       signedRows: signedAll,
       landedRows: landedAll,
     }
-  }, [subjectType, scope, start, end])
+  }, [subjectType, scope, start, end, MOUHUA_ROWS, ZAITAN_ROWS, QIANYUE_ROWS, LUODI_ROWS])
 
   // ===== AI 招商总结（年度累计口径：截至查询结束月，对照年度考核目标） =====
   const aiSummary = useMemo(() => {
@@ -397,7 +375,7 @@ function ProjectStatsSection() {
     }
     const isFdiRow = (it) => it['是否FDI'] === '是' || it['内外资'] === '外资'
     const calc = (park) => {
-      const inScope = (it) => !park || (subjectType === 'sponsor' && park === scope && scope !== 'sponsor' ? matchesSponsorGroup(it, park) : parkOfFull(it) === park)
+      const inScope = (it) => park ? it.parks.includes(park) : inOwnerScope(it, subjectType, scope)
       const signed = QIANYUE_ROWS.filter((it) => ymOf(SIGN_TIME_KEY)(it) && inScope(it))
       const landed = LUODI_ROWS.filter((it) => ymOf(LAND_TIME_KEY)(it) && inScope(it))
       const arrivalMap = new Map()
@@ -425,16 +403,16 @@ function ProjectStatsSection() {
       }
     }
     const parkRates = PARK_ORDER.map((name) => ({ name, ...calc(name) }))
-    const overall = scope === 'all' || scope === 'sponsor' ? calc(null) : (parkRates.find((r) => r.name === scope) || calc(scope))
+    const overall = calc(null)
     const text = buildDashboardSummary({
       endYm: end,
       scopeLabel,
-      isAllScope: scope === 'all',
+      isAllScope: subjectType === 'all',
       overall,
       parkRates,
     })
     return { text, overall }
-  }, [subjectType, scope, scopeLabel, end])
+  }, [subjectType, scope, scopeLabel, end, QIANYUE_ROWS, LUODI_ROWS])
 
   // 分段渲染总结：按行识别"一、/二、"标题，其余为正文（正文不加大加粗）
   const summaryBlocks = useMemo(() => {
@@ -485,7 +463,7 @@ function ProjectStatsSection() {
       message.info('当前无数据可导出')
       return
     }
-    const ws = XLSX.utils.json_to_sheet(rows)
+    const ws = XLSX.utils.json_to_sheet(rows.map(({ groups, parks, sponsor, owners, assignments, ...fields }) => fields))
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, '明细')
     XLSX.writeFile(wb, filename)
@@ -496,11 +474,11 @@ function ProjectStatsSection() {
     ? `${start.slice(0, 4)}年${Number(start.slice(5, 7))}-${Number(end.slice(5, 7))}月`
     : `${monthLabel(start)}-${monthLabel(end)}`
   const exportSign = () => exportRows(
-    stats.signedRows.map((it) => ({ ...it, 阶段: '签约', 统计区间: intervalLabel, 负责单位: parkOfFull(it), 签约时间: fmtDate(it[SIGN_TIME_KEY]) })),
+    stats.signedRows.map((it) => ({ ...it, 阶段: '签约', 统计区间: intervalLabel, 签约时间: fmtDate(it[SIGN_TIME_KEY]) })),
     `${rangeShort}签约项目明细.xlsx`,
   )
   const exportLand = () => exportRows(
-    stats.landedRows.map((it) => ({ ...it, 阶段: '落地', 统计区间: intervalLabel, 负责单位: parkOfFull(it), 落地时间: fmtDate(it[LAND_TIME_KEY]) })),
+    stats.landedRows.map((it) => ({ ...it, 阶段: '落地', 统计区间: intervalLabel, 落地时间: fmtDate(it[LAND_TIME_KEY]) })),
     `${rangeShort}落地项目明细.xlsx`,
   )
 

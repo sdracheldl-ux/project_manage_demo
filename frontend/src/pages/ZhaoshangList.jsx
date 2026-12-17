@@ -1,3 +1,4 @@
+import FilterBar from '../components/FilterBar'
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -7,10 +8,7 @@ import {
 import {
   PlusOutlined, EyeOutlined, DeleteOutlined, EditOutlined, ReloadOutlined, SearchOutlined, SettingOutlined, MoreOutlined, InboxOutlined
 } from '@ant-design/icons'
-import {
-  pageCardStyle,
-} from '../constants/uiStyles'
-import { ZS_REPORT_UNIT_SELECT_GROUPS } from '../constants/projectEnums'
+import { reporterFilter, reporterUnit } from '../store/owners'
 import AiSummaryBar, { hl } from '../components/AiSummaryBar'
 
 const actionLinkStyle = { color: '#1677ff', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 14, cursor: 'pointer' }
@@ -90,7 +88,6 @@ const ACTIVITY_SEEDS = [
 
 export default function ZhaoshangList() {
   const navigate = useNavigate()
-  const [form] = Form.useForm()
   const [editForm] = Form.useForm()
   const [list, setList] = useState(ACTIVITY_SEEDS)
   const [filters, setFilters] = useState({ dateRange: null, name: '', isHost: undefined, reportUnit: undefined })
@@ -108,7 +105,7 @@ export default function ZhaoshangList() {
     return list.filter(a => {
       if (filters.name && !a.activityName.includes(filters.name)) return false
       if (filters.isHost !== undefined && filters.isHost !== '' && String(a.isHost) !== String(filters.isHost)) return false
-      if (filters.reportUnit && a.reportUnit !== filters.reportUnit) return false
+      if (filters.reportUnit && reporterUnit(a.reportUnit) !== filters.reportUnit) return false
       return true
     })
   }, [list, filters])
@@ -116,7 +113,7 @@ export default function ZhaoshangList() {
   const totalClues = filteredList.reduce((s, a) => s + (a.clueCount || 0), 0)
 
   const handleSearch = () => setFilters({ ...filters })
-  const handleReset = () => { setFilters({ dateRange: null, name: '', isHost: undefined, reportUnit: undefined }); form.resetFields() }
+  const handleReset = () => setFilters({ dateRange: null, name: '', isHost: undefined, reportUnit: undefined })
 
   const handleAdd = () => {
     setEditing(null)
@@ -303,48 +300,32 @@ export default function ZhaoshangList() {
   )
 
   return (
-    <div className="page-container" style={pageCardStyle}>
+    <div className="page-container">
       {/* AI总结概述条 */}
       {summaryNode}
       {/* 筛选栏 */}
-      <div className="filter-bar">
-        <Form form={form} layout="inline" style={{ flexWrap: 'wrap', gap: 8 }}>
-          <Form.Item name="name" label="活动名称">
-            <Input allowClear placeholder="请输入活动名称" style={{ width: 220 }} value={filters.name} onChange={e => setFilters(f => ({ ...f, name: e.target.value }))} />
-          </Form.Item>
-          <Form.Item name="isHost" label="是否主办单位">
-            <Select
-              allowClear
-              placeholder="请选择"
-              style={{ width: 140 }}
-              value={filters.isHost}
-              onChange={v => setFilters(f => ({ ...f, isHost: v }))}
-              options={[
-                { value: true, label: '是' },
-                { value: false, label: '否' },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item name="reportUnit" label="申报单位">
-            <Select
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              placeholder="请选择申报单位"
-              style={{ width: 180 }}
-              value={filters.reportUnit}
-              onChange={v => setFilters(f => ({ ...f, reportUnit: v }))}
-              options={ZS_REPORT_UNIT_SELECT_GROUPS}
-            />
-          </Form.Item>
-          <Form.Item>
-            <Space size={8}>
-              <Button type="primary" icon={<SearchOutlined />} onClick={handleSearch}>搜索</Button>
-              <Button icon={<ReloadOutlined />} onClick={handleReset}>重置</Button>
-            </Space>
-          </Form.Item>
-        </Form>
-      </div>
+      <FilterBar actions={<>
+        <Button type="primary" icon={<SearchOutlined />} onClick={handleSearch}>搜索</Button>
+        <Button icon={<ReloadOutlined />} onClick={handleReset}>重置</Button>
+      </>}>
+        <Input
+          allowClear placeholder="活动名称" aria-label="活动名称"
+          prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
+          value={filters.name} onChange={e => setFilters(f => ({ ...f, name: e.target.value }))}
+          onPressEnter={handleSearch}
+        />
+        <Select
+          allowClear placeholder="是否主办单位" aria-label="是否主办单位"
+          value={filters.isHost} onChange={v => setFilters(f => ({ ...f, isHost: v }))}
+          options={[{ value: true, label: '是' }, { value: false, label: '否' }]}
+        />
+        <Select
+          allowClear showSearch optionFilterProp="label"
+          placeholder={reporterFilter.label} aria-label={reporterFilter.label}
+          value={filters.reportUnit} onChange={v => setFilters(f => ({ ...f, reportUnit: v }))}
+          options={reporterFilter.options}
+        />
+      </FilterBar>
 
       {/* 统计条（沿用项目谋划列表样式） */}
       <div className="table-card">

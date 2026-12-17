@@ -1,3 +1,4 @@
+import { canTransferClue } from '../store/clueRecords'
 import { addNegotiation, unitFields } from '../store/projectUnits'
 import { useEffect, useRef, useState } from 'react'
 import { Modal, Form, Alert, Button, Tag, message } from 'antd'
@@ -52,6 +53,10 @@ export default function TransferToZaitanModal({ open, onCancel, onOk, projectDat
 
   // 执行转在谈（判重通过 / L4 放行 / 预警「仍要提交」后调用）
   const doTransfer = (values) => {
+    if ('clueState' in projectData && !canTransferClue(projectData.clueState)) {
+      message.warning('仅已分派且处于跟进中的线索可转在谈')
+      return
+    }
     addNegotiation(values, projectData)
     message.success('已转在谈（demo示意）')
     setL4Hits([])

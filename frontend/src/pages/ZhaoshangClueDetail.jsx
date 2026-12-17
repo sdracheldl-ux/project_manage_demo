@@ -1,3 +1,5 @@
+import { useClueRecord, findExtraClue, assignClue, returnClue, canTransferClue } from '../store/clueRecords'
+import { clueFields, reporterLabel } from '../store/owners'
 import { activityReporters } from '../mock/activityReporters'
 import { useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
@@ -52,12 +54,7 @@ const ACTIVITY_SEEDS = [
   { id: 'zs-act-4', activityName: '2026东湖论坛·项目签约专场', isHost: true, enterpriseCount: 40, activityDesc: '东湖论坛签约专场，集中签约一批重大产业项目。' },
 ]
 
-// 状态种子：与活动详情页 clueStateMap 预设一致
-const STATUS_SEEDS = {
-  'zs-clue-1': { status: '跟进中', owner: '李俊', time: '2026-11-05 10:30', remark: '重点项目，请优先跟进' },
-  'zs-clue-3': { status: '跟进中', owner: '光谷生物城', time: '2026-11-08 14:20', remark: '' },
-  'zs-clue-4': { status: '无效', owner: '人工智能组·余萌', time: '2026-11-02 09:10', reason: '企业明确表示近期无投资计划' },
-}
+
 
 // 计划投资总额(亿元)：空值显示 '-'
 function formatInvestAmount(v) {
@@ -99,12 +96,12 @@ export default function ZhaoshangClueDetail() {
       capitalNature: mockFormValues[idx].capitalNature,
       _formValues: mockFormValues[idx],
     }))
-    return base.find(p => p.key === clueId) || base[0]
+    return findExtraClue('activity-' + activityId, clueId) || base.find(p => p.key === clueId) || base[0]
   })
 
   // 状态机记录（null = 待分派）
-  const seed = STATUS_SEEDS[project.key] || null
-  const [clueState, setClueState] = useState(seed)
+  const [clueState, setClueState] = useClueRecord('activity-' + activityId, project.key)
+  const seed = clueState
   const status = clueState?.status || '待分派'
 
   const [editModalVisible, setEditModalVisible] = useState(false)
@@ -136,7 +133,7 @@ export default function ZhaoshangClueDetail() {
         id: 'sys-assign-1',
         type: PROGRESS_TYPE.SYSTEM,
         content: `分派至 ${seed.owner} 跟进${seed.remark ? `：${seed.remark}` : ''}`,
-        reporter: CURRENT_USER,
+        reporter: seed.assigner || CURRENT_USER,
         updateTime: seed.time,
       })
     }
@@ -219,6 +216,7 @@ export default function ZhaoshangClueDetail() {
     })
   }
   const handleTransferOk = () => {
+    setClueState(prev => ({ ...prev, converted: true }))
     // 写入系统事件：线索转在谈（进展信息全部带入在谈项目）
     setProgressList(prev => [
       {
@@ -292,17 +290,18 @@ export default function ZhaoshangClueDetail() {
   const handleDistributeOk = async () => {
     try {
       const values = await distributeForm.validateFields()
+      const assignment = assignClue(values, new Date().toISOString())
       setProgressList(prev => [
         {
           id: `sys-assign-${Date.now()}`,
           type: PROGRESS_TYPE.SYSTEM,
           content: `分派至 ${values.lead} 跟进${values.remark ? `：${values.remark}` : ''}`,
-          reporter: CURRENT_USER,
+          reporter: assignment.assigner,
           updateTime: nowTime(),
         },
         ...prev,
       ])
-      setClueState({ status: '跟进中', owner: values.lead, time: nowTime(), remark: values.remark || '' })
+      setClueState(assignment)
       setDistributeVisible(false)
       message.success(`已分派至 ${values.lead}，线索进入跟进中`)
     } catch (e) {
@@ -349,7 +348,7 @@ export default function ZhaoshangClueDetail() {
         },
         ...prev,
       ])
-      setClueState(null)
+      setClueState(returnClue)
       setReturnVisible(false)
       message.success('线索已退回至分派人，分派人可再次分派')
     } catch (e) {
@@ -403,15 +402,19 @@ export default function ZhaoshangClueDetail() {
             <Button icon={<EditOutlined />} onClick={handleEditBasic}>
               编辑
             </Button>
-            <Button icon={<ExportOutlined />} onClick={handleToZaitan}>
-              转在谈
-            </Button>
+            {canTransferClue(clueState) && (
+              <Button icon={<ExportOutlined />} onClick={handleToZaitan}>
+                转在谈
+              </Button>
+            )}
             {/* 更多：撤回 / 退回 / 标记无效（demo 恒显演示；真实系统按角色与状态显示；线索不提供物理删除） */}
             <Dropdown
               menu={{
                 items: [
-                  { key: 'withdraw', icon: <UndoOutlined />, label: '撤回分派' },
-                  { key: 'return', icon: <RollbackOutlined />, label: '退回' },
+                  ...(status === '跟进中' ? [
+                    { key: 'withdraw', icon: <UndoOutlined />, label: '撤回分派' },
+                    { key: 'return', icon: <RollbackOutlined />, label: '退回' },
+                  ] : []),
                   { key: 'invalidate', icon: <StopOutlined />, label: '标记无效' },
                 ],
                 onClick: (e) => {
@@ -445,8 +448,8 @@ export default function ZhaoshangClueDetail() {
                     <Descriptions.Item label="线索编码">{project.clueCode || '-'}</Descriptions.Item>
                     <Descriptions.Item label="项目名称">{project.projectName}</Descriptions.Item>
                     <Descriptions.Item label="所属活动">{activity.activityName}</Descriptions.Item>
-                    <Descriptions.Item label="申报人">{project.reporter}</Descriptions.Item>
-                    <Descriptions.Item label="申报单位">{project.reporterOrg}</Descriptions.Item>
+                    <Descriptions.Item label="申报人">{reporterLabel(project)}</Descriptions.Item>
+                    <Descriptions.Item label="当前责任人">{clueFields(clueState?.owner).currentOwner || '—'}</Descriptions.Item>
                     <Descriptions.Item label="计划投资总额(亿元)">{formatInvestAmount(project.investAmount)}</Descriptions.Item>
                     <Descriptions.Item label="内外资">{project.capitalNature || '-'}</Descriptions.Item>
                     <Descriptions.Item label="来源地">{project.sourceArea}</Descriptions.Item>
@@ -541,7 +544,7 @@ export default function ZhaoshangClueDetail() {
         open={transferModalVisible}
         onCancel={() => setTransferModalVisible(false)}
         onOk={handleTransferOk}
-        projectData={project}
+        projectData={{ ...project, clueState, ...clueFields(clueState?.owner) }}
         codeLabel="线索编码"
         codeValue={project.clueCode}
       />

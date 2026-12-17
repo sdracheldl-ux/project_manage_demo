@@ -1,3 +1,4 @@
+import FilterBar from '../components/FilterBar'
 import { matchesProjectOrInvestor } from '../utils/projectSearch'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -352,12 +353,18 @@ export default function Yanpan() {
       </div>
 
       {/* 筛选栏 */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 16, alignItems: 'center' }}>
-        <span style={{ fontSize: 14, color: '#595959' }}>筛选：</span>
+      <FilterBar actions={<>
+        <Button type="primary" icon={<SearchOutlined />}>搜索</Button>
+        <Button icon={<ReloadOutlined />} onClick={() => {
+          setFilters({ status: undefined, level: undefined, stage: undefined })
+          setSearchKeyword('')
+        }}>
+          重置
+        </Button>
+      </>}>
         <Select
           placeholder="处理状态"
           allowClear
-          style={{ width: 130 }}
           value={filters.status}
           onChange={(v) => setFilters(prev => ({ ...prev, status: v }))}
           options={[
@@ -370,7 +377,6 @@ export default function Yanpan() {
         <Select
           placeholder="冲突等级"
           allowClear
-          style={{ width: 140 }}
           value={filters.level}
           onChange={(v) => setFilters(prev => ({ ...prev, level: v }))}
           options={Object.entries(CONFLICT_LEVEL_CONFIG).map(([k, v]) => ({ label: v.label, value: k }))}
@@ -378,7 +384,6 @@ export default function Yanpan() {
         <Select
           placeholder="导入阶段"
           allowClear
-          style={{ width: 120 }}
           value={filters.stage}
           onChange={(v) => setFilters(prev => ({ ...prev, stage: v }))}
           options={[
@@ -389,19 +394,11 @@ export default function Yanpan() {
         <Input
           placeholder="项目名称/编码/投资主体"
           allowClear
-          style={{ width: 220 }}
           prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
           value={searchKeyword}
           onChange={(e) => setSearchKeyword(e.target.value)}
         />
-        <Button type="primary" icon={<SearchOutlined />}>搜索</Button>
-        <Button icon={<ReloadOutlined />} onClick={() => {
-          setFilters({ status: undefined, level: undefined, stage: undefined })
-          setSearchKeyword('')
-        }}>
-          重置
-        </Button>
-      </div>
+      </FilterBar>
 
       {/* 数据表格 */}
       <Table

@@ -1,5 +1,5 @@
-import { plans, movedPlans, planUnits, unitFields, saveUnits } from '../store/projectUnits'
 import ProjectUnitFields from '../components/ProjectUnitFields'
+import { plans, movedPlans, planUnits } from '../store/projectUnits'
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
@@ -16,7 +16,6 @@ import TransferToZaitanModal from '../components/TransferToZaitanModal'
 import ProgressTimeline from '../components/ProgressTimeline'
 import ProgressSummaryModal from '../components/ProgressSummaryModal'
 import {
-  LEAD_UNIT_OPTIONS, normalizeResponsibleUnits,
   DOMESTIC_REGION_OPTIONS, FOREIGN_COUNTRY_OPTIONS, INDUSTRY_CASCADER_OPTIONS,
   DISTRICT_CODE_SEEDS,
 } from '../constants/projectEnums'
@@ -42,18 +41,8 @@ const INDUSTRY_TYPE_OPTIONS = ['农业', '工业', '服务业']
 
 const CURRENT_USER = '投促局管理员'
 
-const unitTagStyle = { background: '#e6f4ff', color: '#1677ff', border: '1px solid #91caff', borderRadius: 4, marginInlineEnd: 6 }
 
 // 详情展示全部单位
-function renderUnits(v) {
-  const list = normalizeResponsibleUnits(v)
-  if (list.length === 0) return '-'
-  return (
-    <span>
-      {list.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
-    </span>
-  )
-}
 
 // 计划投资总额(亿元)：空值显示 '-'
 function formatInvestAmount(v) {
@@ -80,6 +69,7 @@ export default function MouhuaDetail() {
       index: idx + 1,
       districtProjectCode: item['区级项目编码'] || DISTRICT_CODE_SEEDS[idx % DISTRICT_CODE_SEEDS.length],
       reporter: item['申报人'] || '-',
+      '区投促局责任人': item['区投促局责任人'],
       projectStatus: '谋划中',
       projectName: item['项目名称'] || '-',
       sourceArea: item['来源地'] || '-',
@@ -91,7 +81,6 @@ export default function MouhuaDetail() {
       investorContactPhone: mockFormValues[idx].investorContactPhone,
       investAmount: item['投资金额（亿元）'] || mockFormValues[idx].investAmount,
       sourceRegion: mockFormValues[idx].sourceRegion,
-      leadUnit: LEAD_UNIT_OPTIONS[idx % LEAD_UNIT_OPTIONS.length], coUnits: [],
       reportTime: item['申报时间'] || '-',
       projectCategory: PROJECT_CATEGORY_OPTIONS[idx % PROJECT_CATEGORY_OPTIONS.length],
       capitalNature: mockFormValues[idx].capitalNature,
@@ -145,13 +134,13 @@ export default function MouhuaDetail() {
   const handleEditBasic = () => {
     const fv = project._formValues || {}
     basicForm.setFieldsValue({
+      coUnits: project.coUnits ?? [],
       projectName: project.projectName,
       capitalNature: project.capitalNature || fv.capitalNature,
       sourceRegion: project.sourceRegion || fv.sourceRegion,
       industryType: project.industryCategory,
       industryCategory: fv.industryCategory,
       investAmount: project.investAmount != null && project.investAmount !== '' ? project.investAmount : fv.investAmount,
-      ...unitFields(project),
       projectDescription: project.projectDesc && project.projectDesc !== '-' ? project.projectDesc : undefined,
     })
     setEditModalVisible(true)
@@ -161,23 +150,21 @@ export default function MouhuaDetail() {
     try {
       const values = await basicForm.validateFields()
       setEditLoading(true)
-      saveUnits(project.key, values)
-      setProject(prev => {
-        const mergedFormValues = { ...(prev._formValues || {}), ...values }
-        return {
-          ...prev,
-          projectName: values.projectName,
-          capitalNature: values.capitalNature,
-          sourceRegion: values.sourceRegion,
-          sourceArea: values.sourceRegion ? values.sourceRegion.join(' / ') : prev.sourceArea,
-          industryCategory: values.industryType,
-          industryType: values.industryCategory ? values.industryCategory.join(' / ') : prev.industryType,
-          investAmount: values.investAmount,
-          ...unitFields(values),
-          projectDesc: values.projectDescription,
-          _formValues: mergedFormValues,
-        }
-      })
+      const updated = {
+        ...project,
+        coUnits: values.coUnits ?? [],
+        projectName: values.projectName,
+        capitalNature: values.capitalNature,
+        sourceRegion: values.sourceRegion,
+        sourceArea: values.sourceRegion ? values.sourceRegion.join(' / ') : project.sourceArea,
+        industryCategory: values.industryType,
+        industryType: values.industryCategory ? values.industryCategory.join(' / ') : project.industryType,
+        investAmount: values.investAmount,
+        projectDesc: values.projectDescription,
+        _formValues: { ...project._formValues, ...values },
+      }
+      plans.set(updated.key, updated)
+      setProject(updated)
       message.success('基础信息已更新')
       setEditModalVisible(false)
     } catch (e) {
@@ -344,8 +331,8 @@ export default function MouhuaDetail() {
                     <Descriptions.Item label="行业类别">{project.industryType}</Descriptions.Item>
                     <Descriptions.Item label="申报人">{project.reporter}</Descriptions.Item>
                     <Descriptions.Item label="申报时间">{project.reportTime}</Descriptions.Item>
-                    <Descriptions.Item label="牵头单位">{renderUnits(project.leadUnit)}</Descriptions.Item>
-                    <Descriptions.Item label="协同单位" span={2}>{renderUnits(project.coUnits)}</Descriptions.Item>
+                    <Descriptions.Item label="当前责任人" span={3}>{project.ownerNames?.join('、') || '-'}</Descriptions.Item>
+                    <Descriptions.Item label="协同单位" span={3}>{project.coUnits?.join('、') || '-'}</Descriptions.Item>
                     <Descriptions.Item label="项目简介" span={2}>
                       <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{project.projectDesc}</div>
                     </Descriptions.Item>
@@ -424,7 +411,7 @@ export default function MouhuaDetail() {
             </Col>
             <Col span={12}>
               <Form.Item label="计划投资总额(亿元)" name="investAmount" rules={[{ required: true, message: '请输入计划投资总额' }, { type: 'number', min: 0.01, message: '计划投资总额需大于0' }]}>
-                <InputNumber style={{ width: '100%' }} placeholder="请输入" min={0} precision={2} addonAfter="亿元" />
+                <InputNumber rootClassName="investment-amount-group" style={{ width: '100%' }} placeholder="请输入" min={0} precision={2} addonAfter="亿元" />
               </Form.Item>
             </Col>
             <ProjectUnitFields />

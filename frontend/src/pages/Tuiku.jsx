@@ -1,3 +1,4 @@
+import { ownerFilter, projectOwners } from '../store/owners'
 import { archiveUnits, signedRows } from '../store/projectUnits'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -6,25 +7,9 @@ import { EyeOutlined, AuditOutlined } from '@ant-design/icons'
 import GenericProjectList from '../components/GenericProjectList'
 import TuikuAuditModal from '../components/TuikuAuditModal'
 import mockData from '../mock/data.json'
-import { LEAD_UNIT_OPTIONS, normalizeResponsibleUnits } from '../constants/projectEnums'
 import { useViewRole, msgStore, tuikuAuditStore, useTuikuAuditStore } from '../store/viewStore'
 
 const actionLinkStyle = { color: '#1677ff', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 14, cursor: 'pointer' }
-
-// 责任单位 Tag 渲染（最多3个，超出+N；空值回退 '-'）
-const renderUnits = (v) => {
-  const list = normalizeResponsibleUnits(v)
-  if (list.length === 0) return <span style={{ color: '#bfbfbf' }}>-</span>
-  const unitTagStyle = { background: '#e6f4ff', color: '#1677ff', border: '1px solid #91caff', margin: 0 }
-  const shown = list.slice(0, 3)
-  const rest = list.length - shown.length
-  return (
-    <Space size={4} wrap>
-      {shown.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
-      {rest > 0 && <Tag style={unitTagStyle}>+{rest}</Tag>}
-    </Space>
-  )
-}
 
 // 模拟退库时用户填写的说明（自由文本，非固定选项）
 const MOCK_TUIKU_REASONS = [
@@ -75,7 +60,6 @@ const MOCK_MOUHUA_TUIKU = [
 ]
 
 function buildTuikuItem(raw, idx, sourceStage, reason, tuikuTime, tuikuOperator) {
-  const units = normalizeResponsibleUnits(raw['责任单位'] || raw.responsibleUnits)
   return {
     key: `tuiku-${idx + 1}`,
     index: idx + 1,
@@ -83,13 +67,13 @@ function buildTuikuItem(raw, idx, sourceStage, reason, tuikuTime, tuikuOperator)
     projectStatus: '已退库',
     projectName: raw['项目名称'] || '-',
     sourceStage,
+    coUnits: raw.coUnits ?? (sourceStage === '在谈' ? ['科创局', '企服局'] : []),
     sourceArea: raw['来源地'] || '-',
     industryCategory: raw['产业类别'] || '-',
     industryType: raw['行业类别（门类）'] || raw['行业类别'] || '-',
     investorEntity: raw['投资主体'] || '-',
     investAmount: raw['投资金额(亿元)'] || raw['投资金额（亿元）'] || 0,
-    leadUnit: units[0] || LEAD_UNIT_OPTIONS[idx % LEAD_UNIT_OPTIONS.length],
-    coUnits: units.slice(1),
+    ...projectOwners(raw, sourceStage === '在谈' ? 'zaitan' : undefined),
     enterpriseNature: raw['企业性质'] || '-',
     domesticForeign: raw['内外资'] || '-',
     projectDesc: raw['项目简介'] || '',
@@ -111,7 +95,7 @@ export function buildTuikuList() {
     items.push({
       key: `tuiku-audit-${a.id}`,
       index: items.length + 1,
-      reporter: a.applicantDeptName || '-',
+      reporter: source?.['申报人'] || '-',
       projectStatus: a.status === 'approved' ? '已退库' : '签约阶段',
       projectName: a.projectName || '-',
       sourceStage: '签约',
@@ -201,6 +185,8 @@ export default function Tuiku() {
         </Tooltip>
       )
     },
+    { key: 'ownerNames', title: '当前责任人', dataIndex: 'ownerNames', width: 245, render: v => v?.join('、') || '-' },
+    { key: 'coUnits', title: '协同单位', dataIndex: 'coUnits', width: 220, render: v => v?.join('、') || '-' },
     { key: 'tuikuReason', title: '退库原因', dataIndex: 'tuikuReason', width: 220, ellipsis: true,
       render: (v) => (
         <Tooltip title={v}>
@@ -221,10 +207,6 @@ export default function Tuiku() {
     { key: 'investAmount', title: '投资金额(亿元)', dataIndex: 'investAmount', width: 120, align: 'right',
       render: (v) => Number(v) > 0 ? <span style={{ fontWeight: 600 }}>{Number(v).toFixed(2)}</span> : <span style={{ color: '#bfbfbf' }}>-</span>
     },
-    { key: 'leadUnit', title: '牵头单位', dataIndex: 'leadUnit', width: 160, render: v => renderUnits(v) },
-    { key: 'coUnits', title: '协同单位', dataIndex: 'coUnits', width: 200,
-      render: (v) => renderUnits(v)
-    },
     { key: 'industryCategory', title: '产业类别', dataIndex: 'industryCategory', width: 90, align: 'center',
       render: (v) => v === '-' ? <span style={{ color: '#bfbfbf' }}>{v}</span> : v
     },
@@ -237,7 +219,7 @@ export default function Tuiku() {
     { key: 'enterpriseNature', title: '企业性质', dataIndex: 'enterpriseNature', width: 90, align: 'center',
       render: (v) => v === '-' ? <span style={{ color: '#bfbfbf' }}>{v}</span> : v
     },
-    { key: 'reporter', title: '申报人', dataIndex: 'reporter', width: 110, ellipsis: true },
+    { key: 'reporter', title: '申报人', dataIndex: 'reporter', width: 176, ellipsis: true },
     { key: 'reportTime', title: '申报时间', dataIndex: 'reportTime', width: 110, align: 'center' },
     { key: 'action', title: '操作', dataIndex: 'action', width: 140, fixed: 'right', align: 'center', required: true,
       render: (_, record) => (
@@ -257,6 +239,7 @@ export default function Tuiku() {
   ], [isSponsor])
 
   const extraFilters = [
+    ownerFilter,
     { key: 'sourceStage', label: '原阶段', type: 'select',
       options: [{ label: '谋划', value: '谋划' }, { label: '在谈', value: '在谈' }, { label: '签约', value: '签约' }]
     },

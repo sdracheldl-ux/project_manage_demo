@@ -1,4 +1,4 @@
-import { negotiations, unitFields, saveUnits, projectAssignments, saveAssignments, createAssignments, negotiationUnits, signProject } from '../store/projectUnits'
+import { saveCoUnits, collaborationUnits, negotiations, projectAssignments, saveAssignments, createAssignments, negotiationUnits, signProject } from '../store/projectUnits'
 import { useState, useMemo, useEffect } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -24,7 +24,7 @@ import ProgressSummaryModal from '../components/ProgressSummaryModal'
 import { useViewRole, msgStore, transferStore, useTransferStore } from '../store/viewStore'
 import { activityStore } from '../utils/activityStore'
 import { findUnitByKey } from '../constants/assignConfig'
-import { normalizeResponsibleUnits, DISTRICT_CODE_SEEDS } from '../constants/projectEnums'
+import { DISTRICT_CODE_SEEDS } from '../constants/projectEnums'
 import {
   COLORS,
   sectionTitleStyle,
@@ -55,16 +55,6 @@ function getFeedbackDueInfo(record) {
 }
 
 // 详情展示全部单位
-const unitTagStyle = { color: '#1677ff', background: '#e6f4ff', borderColor: '#91caff' }
-const renderUnits = (v) => {
-  const units = normalizeResponsibleUnits(v)
-  if (units.length === 0) return <span style={{ color: '#bfbfbf' }}>-</span>
-  return (
-    <>
-      {units.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
-    </>
-  )
-}
 
 // 根据已通过节点构建展示节点列表
 function buildDisplayNodes(baseNodes, passedNodes) {
@@ -88,7 +78,7 @@ export default function ZaitanDetail() {
   useTransferStore()
 
   // 构造mock项目数据（与在谈精简字段集对齐）
-  const [project, setProject] = useState(() => {
+  const [baseProject, setBaseProject] = useState(() => {
     const categories = ['政策类', '投资类', '供地类', '其他']
     const item = [...negotiations, ...mockData.zaitan].find(i => String(i.id) === String(id)) || mockData.zaitan[0]
     const idx = Math.max(0, mockData.zaitan.indexOf(item))
@@ -123,6 +113,12 @@ export default function ZaitanDetail() {
   })
 
   // 初始决策节点已通过情况（mock：根据分类给一些已通过数据）
+  const [assignList, setAssignList] = useState(() => projectAssignments(baseProject.key))
+  const project = {
+    ...baseProject, ...negotiationUnits(baseProject),
+    assigned: assignList.length > 0,
+    coUnits: collaborationUnits(assignList, baseProject.coUnits),
+  }
   const [decisionPassed, setDecisionPassed] = useState(() => {
     if (project.projectCategory === '政策类') return { touweihui: '2026-07-10' }
     if (project.projectCategory === '投资类' && project.investAmount > 0.5) return { guoqitoujuehui: '2026-07-05' }
@@ -230,7 +226,6 @@ export default function ZaitanDetail() {
 
   // 分派记录（新结构：拆分到单位、支持多条反馈、附件、反馈频率要求）
   // 时间用相对当前天数生成，保证反馈达标/催办状态演示效果稳定
-  const [assignList, setAssignList] = useState(() => projectAssignments(project.key))
   useEffect(() => { saveAssignments(project.key, assignList) }, [project.key, assignList])
 
   // 接收方视角下可见的分派记录（仅分派给自己的）
@@ -401,7 +396,6 @@ export default function ZaitanDetail() {
     const newRecords = createAssignments(values)
     const records = [...newRecords, ...assignList]
     setAssignList(records)
-    setProject(prev => ({ ...prev, assigned: true, coUnits: [...new Set(records.map(r => r.toDeptName))] }))
     // 给每个接收单位发一条站内信（含反馈频率要求）
     newRecords.forEach(r => {
       msgStore.addMessage({
@@ -606,8 +600,8 @@ export default function ZaitanDetail() {
                     <Descriptions.Item label="计划投资总额(亿元)">
                       {Number(project.investAmount).toFixed(2)}
                     </Descriptions.Item>
-                    <Descriptions.Item label="牵头单位">{renderUnits(project.leadUnit)}</Descriptions.Item>
-                    <Descriptions.Item label="协同单位" span={2}>{renderUnits(project.coUnits)}</Descriptions.Item>
+                    <Descriptions.Item label="当前责任人" span={3}>{project.ownerNames?.join('、') || '-'}</Descriptions.Item>
+                    <Descriptions.Item label="协同单位" span={3}>{project.coUnits?.join('、') || '-'}</Descriptions.Item>
                     <Descriptions.Item label="企业类别">{project.enterpriseCategory || '-'}</Descriptions.Item>
                     <Descriptions.Item label="是否为存量企业">{project.isStock}</Descriptions.Item>
                     <Descriptions.Item label="注册资本(亿元)">
@@ -847,10 +841,11 @@ export default function ZaitanDetail() {
         open={zaitanEditVisible}
         onCancel={() => setZaitanEditVisible(false)}
         onOk={values => {
-          saveUnits(project.key, values)
-          setProject(prev => ({ ...prev, ...unitFields(values) }))
+          if (!project.assigned) {
+            saveCoUnits(project.key, values.coUnits)
+            setBaseProject(prev => ({ ...prev, coUnits: values.coUnits ?? [] }))
+          }
           setZaitanEditVisible(false)
-          message.success('保存成功（demo示意）')
         }}
         projectData={project}
       />

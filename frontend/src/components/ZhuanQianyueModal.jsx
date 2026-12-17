@@ -1,5 +1,3 @@
-import { unitFields } from '../store/projectUnits'
-import ProjectUnitFields from './ProjectUnitFields'
 import { useEffect, useState } from 'react'
 import { Modal, Form, Row, Col, Input, InputNumber, Select, Cascader, DatePicker, Radio, Upload, Button, message } from 'antd'
 import { UploadOutlined } from '@ant-design/icons'
@@ -81,7 +79,6 @@ export default function ZhuanQianyueModal({ open, projectData, onCancel, onOk })
         secondaryIndustryCategory: toCascader(projectData?.secondaryIndustryCategory),
         projectDescription: clean(projectData?.projectDescription || projectData?.projectDesc),
         investAmount: projectData?.investAmount != null ? projectData.investAmount : projectData?.planInvestAmount,
-        ...unitFields(projectData),
         projectCategory: clean(projectData?.projectCategory),
         needInvestAmount: projectData?.needInvestAmount,
         investorEntity: clean(projectData?.investorEntity),
@@ -185,7 +182,6 @@ export default function ZhuanQianyueModal({ open, projectData, onCancel, onOk })
             </Form.Item>
           </Col>
 
-          <ProjectUnitFields readOnly />
           <Col {...colProps}>
             <Form.Item label="内外资" name="capitalNature" rules={[{ required: true, message: '请选择' }]}>
               <Select options={CAPITAL_NATURE_OPTIONS.map(v => ({ label: v, value: v }))} placeholder="请选择" />

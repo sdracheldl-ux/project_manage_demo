@@ -1,3 +1,5 @@
+import { useClueRecords, useExtraClues, assignClue, returnClue, canTransferClue } from '../store/clueRecords'
+import { clueFields, reporterLabel, ownerFilter, reporterFilter, reporterUnit } from '../store/owners'
 import { useViewRole } from '../store/viewStore'
 import { activityReporters } from '../mock/activityReporters'
 import { useState, useMemo, useRef, useEffect } from 'react'
@@ -63,23 +65,16 @@ export default function ZhaoshangDetail() {
   const [addModalVisible, setAddModalVisible] = useState(false)
   const [addLoading, setAddLoading] = useState(false)
   const [form] = Form.useForm()
-  const [extraDataList, setExtraDataList] = useState([])
+  const [extraDataList, setExtraDataList] = useExtraClues('activity-' + activityId)
   const [transferModalVisible, setTransferModalVisible] = useState(false)
   const [currentTransferProject, setCurrentTransferProject] = useState(null)
-  const [transferredKeys, setTransferredKeys] = useState([])
   // ===== 线索状态机（待分派/跟进中/无效；已转化移出列表）+ 分派 =====
   const [distributeVisible, setDistributeVisible] = useState(false)
   const [distributeTarget, setDistributeTarget] = useState(null)
   const [distributeForm] = Form.useForm()
   // clueStateMap：跟进中/无效线索的状态记录（无记录 = 待分派，负责人显示 --）
-  const [clueStateMap, setClueStateMap] = useState({
-    'zs-clue-1': { status: '跟进中', owner: '李俊', time: '2026-11-05 10:30', remark: '重点项目，请优先跟进' },
-    'zs-clue-3': { status: '跟进中', owner: '光谷生物城', time: '2026-11-08 14:20', remark: '' },
-    'zs-clue-4': { status: '无效', owner: '人工智能组·余萌', time: '2026-11-02 09:10', reason: '企业明确表示近期无投资计划' },
-  })
-  // columns useMemo([]) 闭包内读取最新状态用（避免 state 闭包过期）
-  const clueStateMapRef = useRef(clueStateMap)
-  useEffect(() => { clueStateMapRef.current = clueStateMap }, [clueStateMap])
+  const [clueStateMap, setClueStateMap] = useClueRecords('activity-' + activityId)
+  const transferredCount = Object.values(clueStateMap).filter(row => row?.converted).length
   // ===== 撤回（分派人发起，可填备注；跟进中 → 待分派）=====
   const [withdrawVisible, setWithdrawVisible] = useState(false)
   const [withdrawTarget, setWithdrawTarget] = useState(null)
@@ -176,7 +171,7 @@ export default function ZhaoshangDetail() {
   // 删除活动：若有线索已分派或已转在谈，则不可删除
   const handleDeleteActivity = () => {
     const hasAssigned = dataList.some(d => d.clueStatus !== '待分派')
-    const hasTransferred = transferredKeys.length > 0
+    const hasTransferred = transferredCount > 0
     if (hasAssigned || hasTransferred) {
       Modal.warning({
         title: '无法删除',
@@ -230,23 +225,24 @@ export default function ZhaoshangDetail() {
       chainType965: mockFormValues[idx].chainType965,
       _formValues: mockFormValues[idx],
     }))
-    // 已转在谈的线索移出列表；注入状态机字段（待分派/跟进中/无效 + 当前负责人）
+    // 已转在谈的线索移出列表；注入状态机字段（待分派/跟进中/无效 + 当前责任人）
     return [...extraDataList, ...base]
-      .filter(item => !transferredKeys.includes(item.key))
+      .filter(item => !clueStateMap[item.key]?.converted)
       .map(item => {
         const st = clueStateMap[item.key]
         return {
           ...item,
+          clueState: st || null,
           clueStatus: st?.status || '待分派',
-          currentOwner: st?.owner || '',
+          reporterUnit: reporterUnit(item.reporterOrg),
+          ...clueFields(st?.owner),
           assignedTime: st?.time || '',
         }
       })
-  }, [extraDataList, clueStateMap, transferredKeys])
+  }, [extraDataList, clueStateMap])
 
   // 统计
   const assignedCount = dataList.filter(d => d.clueStatus !== '待分派').length
-  const transferredCount = transferredKeys.length
   const statItems = [
     { label: '累计线索', value: dataList.length, unit: '条', color: '#1677ff' },
     { label: '已分派', value: assignedCount, unit: '条', color: '#1677ff' },
@@ -321,7 +317,7 @@ export default function ZhaoshangDetail() {
       const time = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
       setClueStateMap(prev => ({
         ...prev,
-        [distributeTarget.key]: { status: '跟进中', owner: values.lead, time, remark: values.remark || '' },
+        [distributeTarget.key]: assignClue(values, time),
       }))
       message.success(`已分派至 ${values.lead}，线索进入跟进中`)
       setDistributeVisible(false)
@@ -368,7 +364,7 @@ export default function ZhaoshangDetail() {
       setClueStateMap(prev => {
         const cp = { ...prev }
         batchDistributeTargets.forEach(r => {
-          cp[r.key] = { status: '跟进中', owner: values.lead, time, remark: values.remark || '' }
+          cp[r.key] = assignClue(values, time)
         })
         return cp
       })
@@ -398,7 +394,7 @@ export default function ZhaoshangDetail() {
     try {
       const values = await returnForm.validateFields()
       if (!returnTarget) return
-      setClueStateMap(prev => { const cp = { ...prev }; delete cp[returnTarget.key]; return cp })
+      setClueStateMap(prev => ({ ...prev, [returnTarget.key]: returnClue(prev[returnTarget.key]) }))
       setReturnVisible(false)
       message.success('线索已退回至分派人，分派人可再次分派')
     } catch (e) {
@@ -429,7 +425,7 @@ export default function ZhaoshangDetail() {
   const handleTransferOk = () => {
     setTransferModalVisible(false)
     if (currentTransferProject) {
-      setTransferredKeys(prev => [...prev, currentTransferProject.key])
+      setClueStateMap(prev => ({ ...prev, [currentTransferProject.key]: { ...prev[currentTransferProject.key], converted: true } }))
       message.success('已转为在谈项目并生成区级项目编码，该线索已移出活动线索列表')
     }
   }
@@ -471,8 +467,7 @@ export default function ZhaoshangDetail() {
   const columns = useMemo(() => [
     { key: 'index', title: '序号', dataIndex: 'index', width: 55, fixed: 'left', align: 'center', render: (_, __, idx) => idx + 1 },
     { key: 'clueCode', title: '线索编码', dataIndex: 'clueCode', width: 140, align: 'center' },
-    { key: 'reporter', title: '申报人', dataIndex: 'reporter', width: 120, fixed: 'left', ellipsis: true },
-    { key: 'reporterOrg', title: '申报单位', dataIndex: 'reporterOrg', width: 150, align: 'center', ellipsis: true },
+    { key: 'reporter', title: '申报人', dataIndex: 'reporter', width: 195, render: (_, r) => reporterLabel(r) },
     {
       key: 'projectName', title: '项目名称', dataIndex: 'projectName', ellipsis: true,
       render: (v, record) => (
@@ -493,7 +488,7 @@ export default function ZhaoshangDetail() {
       render: (v) => <Tag style={{ margin: 0 }} color={CLUE_STATUS_TAG_COLOR[v] || 'default'}>{v}</Tag>
     },
     {
-      key: 'currentOwner', title: '当前负责人', dataIndex: 'currentOwner', width: 150, ellipsis: true,
+      key: 'currentOwner', title: '当前责任人', dataIndex: 'currentOwner', width: 235, ellipsis: true,
       render: (v, record) => v ? (
         <Tooltip title={record.assignedTime ? `${record.assignedTime} 分派` : ''}>
           <span>{v}</span>
@@ -504,8 +499,7 @@ export default function ZhaoshangDetail() {
     {
       key: 'action', title: '操作', dataIndex: 'action', width: 200, fixed: 'right', align: 'center', className: 'action-col-cell',
       render: (_, r) => {
-        const status = clueStateMapRef.current[r.key]?.status || '待分派'
-        const st = clueStateMapRef.current[r.key]
+        const { clueStatus: status, clueState: st } = r
         // 无效：只读归档，仅可查看详情
         if (status === '无效') {
           return (
@@ -518,9 +512,11 @@ export default function ZhaoshangDetail() {
           ...(status === '跟进中' ? [
             { key: 'return', icon: <RollbackOutlined />, label: '退回' },
             { key: 'invalidate', icon: <StopOutlined />, label: '标记无效' },
-            { type: 'divider' },
           ] : []),
-          { key: 'transfer', icon: <EditOutlined />, label: '转在谈' },
+          ...(canTransferClue(st) ? [
+            { type: 'divider' },
+            { key: 'transfer', icon: <EditOutlined />, label: '转在谈' },
+          ] : []),
         ]
         const handleMoreClick = (e) => {
           if (e.key === 'transfer') {
@@ -557,29 +553,24 @@ export default function ZhaoshangDetail() {
                 <SendOutlined /> 分派
               </span>
             )}
-            <Dropdown menu={{ items: moreMenuItems, onClick: handleMoreClick }} trigger={['click']}>
-              <span style={actionLinkStyle} onClick={(e) => e.preventDefault()}>
-                <MoreOutlined />
-              </span>
-            </Dropdown>
+            {moreMenuItems.length > 0 && (
+              <Dropdown menu={{ items: moreMenuItems, onClick: handleMoreClick }} trigger={['click']}>
+                <span style={actionLinkStyle} onClick={(e) => e.preventDefault()}>
+                  <MoreOutlined />
+                </span>
+              </Dropdown>
+            )}
           </Space>
         )
       }
     },
   ], [])
 
-  // 附加筛选项（展开区）：申报单位 / 线索状态
   const topFilters = [
+    ownerFilter,
+    reporterFilter,
     {
-      key: 'reporterOrg', dataIndex: 'reporterOrg', label: '申报单位', width: 140, expanded: true,
-      options: [
-        { label: '投促局', value: '投促局' },
-        { label: '光电园', value: '光电园' },
-        { label: '生物城', value: '生物城' },
-      ],
-    },
-    {
-      key: 'clueStatus', dataIndex: 'clueStatus', label: '线索状态', width: 140, expanded: true,
+      key: 'clueStatus', dataIndex: 'clueStatus', label: '线索状态',
       options: [
         { label: '待分派', value: '待分派' },
         { label: '跟进中', value: '跟进中' },

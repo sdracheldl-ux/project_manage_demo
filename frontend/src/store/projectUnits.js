@@ -1,5 +1,6 @@
 import { landingPolicy } from './policies'
-import { LEAD_UNIT_OPTIONS, generateDistrictCode } from '../constants/projectEnums'
+import { creatorOwner, ownerFields, projectOwners, reporterLabel } from './owners'
+import { generateDistrictCode } from '../constants/projectEnums'
 import { findUnitByKey } from '../constants/assignConfig'
 import dayjs from 'dayjs'
 
@@ -7,37 +8,45 @@ import dayjs from 'dayjs'
 export const plans = new Map()
 export const movedPlans = new Set()
 export const negotiations = []
-const edits = new Map()
 const assignments = new Map()
 
-export function unitFields({ leadUnit, coUnits }) {
-  return { leadUnit, coUnits: coUnits || [] }
-}
-
-export function saveUnits(id, values) {
-  edits.set(String(id), unitFields(values))
+export function unitFields(project) {
+  return { coUnits: project.coUnits ?? [], ...ownerFields(project.owners), transferred: !!project.transferred }
 }
 
 export function planUnits(project) {
-  return edits.get(String(project.key)) || unitFields(project)
+  return projectOwners(project)
 }
 
-export function negotiationUnits(item, index) {
-  const defaults = index < 0 ? unitFields(item) : { leadUnit: LEAD_UNIT_OPTIONS[index % LEAD_UNIT_OPTIONS.length], coUnits: [] }
-  const fields = edits.get(String(item.id)) || defaults
-  const records = projectAssignments(item.id)
-  // 存量在谈样例已有历史分派，新增和转入项目从未分派开始。
-  const recipients = records.map(r => r.toDeptName)
-  return recipients.length ? { leadUnit: fields.leadUnit, coUnits: [...new Set(recipients)], assigned: true } : fields
+export function negotiationUnits(item) {
+  const records = projectAssignments(item.id ?? item.key)
+  return {
+    ...projectOwners(item, 'zaitan'),
+    assigned: records.length > 0,
+    coUnits: collaborationUnits(records, item.coUnits),
+  }
+}
+
+// 首次分派后只汇总实际接收单位，任务记录本身不去重。
+export function collaborationUnits(records, preset = []) {
+  if (!records?.length) return preset
+  return [...new Set(records.map(record => record.toDeptName).filter(Boolean))]
+}
+
+export function saveCoUnits(id, units) {
+  if (projectAssignments(id).length) return
+  const row = negotiations.find(item => item.id === id)
+  if (row) row.coUnits = units ?? []
 }
 
 export function addNegotiation(values, source = {}) {
   const row = {
     id: 'zaitan-new-' + Date.now(),
-    ...unitFields(values),
+    ...ownerFields(source.owners?.length ? source.owners : [creatorOwner()]),
+    coUnits: values.coUnits ?? source.coUnits ?? [],
     '项目名称': values.projectName,
     '区级项目编码': source.districtProjectCode || generateDistrictCode(),
-    '申报人': source.reporter || '投促局管理员',
+    '申报人': reporterLabel(source),
     '申报时间': dayjs().format('YYYY-MM-DD'),
     '项目状态': '在谈', '项目分类': values.projectCategory, '是否产业外溢': values.isOverflow,
     '投资主体': values.investorEntity,
@@ -139,11 +148,13 @@ export function createAssignments({ groups, attachments }) {
   })))
 }
 
-export function archiveUnits(item, index) {
-  return item.leadUnit || index < 0 ? unitFields(item) : {
-    leadUnit: LEAD_UNIT_OPTIONS[index % LEAD_UNIT_OPTIONS.length],
-    coUnits: ['发改局', '住建局'],
-  }
+export function archiveUnits(item) {
+  return { ...projectOwners(item, 'qianyue'), coUnits: archivedCoUnits(item) }
+}
+
+// 历史演示项目的默认分派记录为发改局、住建局。真实转入的项目使用自身快照。
+export function archivedCoUnits(item) {
+  return collaborationUnits(item.assignments, item.coUnits ?? ['发改局', '住建局'])
 }
 
 // 保留转阶段时的单位与分派快照，避免目标详情误用其他项目的演示记录。

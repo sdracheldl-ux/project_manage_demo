@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import mockData from '../mock/data.json'
-import { matchesSponsorGroup, parkOfFull } from './projectStats'
+import { projectOwners, ROLE_PARK_MAP, inOwnerScope } from '../store/owners'
+import { plans, negotiations, signedRows, landedRows } from '../store/projectUnits'
 
 /**
  * 项目动态 store（事件通知模式，无需 Provider）
@@ -35,13 +36,16 @@ const now = () => new Date().toLocaleString('zh-CN', { hour12: false }).replace(
 const zt = mockData.zaitan || []
 const ALL_PROJECTS = [
   ...zt.slice(0, 4).map((it) => ({ ...it, _stage: 'mouhua' })),
-  ...zt.slice(4).map((it) => ({ ...it, _stage: 'zaitan' })),
+  ...zt.map((it) => ({ ...it, _stage: 'zaitan' })),
   ...(mockData.qianyue || []).map((it) => ({ ...it, _stage: 'qianyue' })),
   ...(mockData.luodi || []).map((it) => ({ ...it, _stage: 'luodi' })),
 ]
 
 function findProject(stage, projectId, projectName) {
-  return (
+  const local = stage === 'mouhua' ? plans.get(projectId)
+    : stage === 'zaitan' ? negotiations.find(row => row.id === projectId)
+    : stage === 'qianyue' ? signedRows.get(projectId) : landedRows.get(projectId)
+  return local || (
     ALL_PROJECTS.find((it) => it._stage === stage && String(it.id) === String(projectId)) ||
     ALL_PROJECTS.find((it) => it['项目名称'] === projectName)
   )
@@ -157,13 +161,16 @@ export const activityStore = {
  * subjectType: 'sponsor' | 'park' | 'overseas' | 'all'；scope: 主体 key（'all'/'sponsor'/园区名/驻外办 key）
  */
 export function matchActivityScope(act, subjectType, scope) {
-  if (scope === 'all' || scope === 'sponsor' || scope === 'all_overseas') return true
+  if (subjectType === 'all') return true
+  if (subjectType === 'overseas') return scope === 'all_overseas' || overseasOf(act.projectName) === scope
   const it = findProject(act.stage, act.projectId, act.projectName)
-  if (subjectType === 'sponsor') return !!it && matchesSponsorGroup(it, scope)
-  if (!it) return true // 找不到原记录（如导入项目）默认展示
-  if (subjectType === 'park') return parkOfFull(it) === scope
-  if (subjectType === 'overseas') return overseasOf(act.projectName) === scope
-  return true
+  if (!it) return false
+  const { owners, ownerUnits } = projectOwners(it, act.stage)
+  return inOwnerScope({
+    sponsor: ownerUnits.includes('区投促局'),
+    groups: owners.map(o => o.group).filter(Boolean),
+    parks: ownerUnits.map(unit => ROLE_PARK_MAP[unit]).filter(Boolean),
+  }, subjectType, scope)
 }
 
 // React hook：本周动态列表（时间倒序）

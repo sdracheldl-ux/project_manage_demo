@@ -1,7 +1,8 @@
+import { ownerFilter } from '../store/owners'
 import { archiveUnits, unitFields, signedRows, landProject } from '../store/projectUnits'
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Space, Tooltip, Divider, Dropdown, Modal, Form, Input, message, Tag } from 'antd'
+import { Space, Tooltip, Divider, Dropdown, Modal, Form, Input, message } from 'antd'
 import {
   EyeOutlined,
   FileTextOutlined,
@@ -18,8 +19,6 @@ import ImportModal from '../components/ImportModal'
 import TransferQianyueModal from '../components/TransferQianyueModal'
 import mockData from '../mock/data.json'
 import {
-  LEAD_UNIT_SELECT_GROUPS,
-  normalizeResponsibleUnits,
   CITY_CODE_SEEDS,
   DISTRICT_CODE_SEEDS,
 } from '../constants/projectEnums'
@@ -36,25 +35,10 @@ import {
   progressTextAreaProps,
 } from '../constants/uiStyles'
 
-const unitTagStyle = { background: '#e6f4ff', color: '#1677ff', border: '1px solid #91caff', margin: 0 }
-
-// 责任单位渲染：空显示 '-'，最多显示3个Tag，超出 +N
-function renderUnits(v) {
-  const list = normalizeResponsibleUnits(v)
-  if (list.length === 0) return <span style={{ color: '#bfbfbf' }}>-</span>
-  const shown = list.slice(0, 3)
-  const rest = list.length - shown.length
-  return (
-    <Space size={4} wrap>
-      {shown.map((u) => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
-      {rest > 0 && <Tag style={unitTagStyle}>+{rest}</Tag>}
-    </Space>
-  )
-}
 
 export default function Qianyue() {
   const navigate = useNavigate()
-  const { isSponsor } = useViewRole()
+  const { isSponsor, role } = useViewRole()
   const [editVisible, setEditVisible] = useState(false)
   const [currentProject, setCurrentProject] = useState(null)
   const [progressVisible, setProgressVisible] = useState(false)
@@ -67,12 +51,11 @@ export default function Qianyue() {
   const imported = useImported()
   // 退库申请（需投促局审核）
   const audits = useTuikuAuditStore()
-  const { role } = useViewRole()
   const [tuikuVisible, setTuikuVisible] = useState(false)
   const [tuikuRecord, setTuikuRecord] = useState(null)
   const [tuikuReason, setTuikuReason] = useState('')
   // 移交
-  useTransferStore()
+  const transfers = useTransferStore()
   const [transferVisible, setTransferVisible] = useState(false)
   const [transferRecord, setTransferRecord] = useState(null)
 
@@ -103,7 +86,7 @@ export default function Qianyue() {
       ...archiveUnits(item, mockData.qianyue.indexOf(item)),
       _raw: item,
     }))
-  }, [imported, audits])
+  }, [imported, audits, transfers])
 
   // ===== 板块概述（实时统计）：让用户一眼掌握签约库核心信息 =====
   const summary = useMemo(() => {
@@ -225,6 +208,8 @@ export default function Qianyue() {
         </Tooltip>
       )
     },
+    { key: 'ownerNames', title: '当前责任人', dataIndex: 'ownerNames', width: 245, align: 'center', render: v => v?.join('、') || '-' },
+    { key: 'coUnits', title: '协同单位', dataIndex: 'coUnits', width: 220, render: v => v?.join('、') || '-' },
     { key: 'domesticForeign', title: '内外资', dataIndex: 'domesticForeign', width: 70, align: 'center' },
     { key: 'industryCategory', title: '产业类别', dataIndex: 'industryCategory', width: 90, align: 'center' },
     { key: 'industryType', title: '行业类别', dataIndex: 'industryType', width: 140, ellipsis: true },
@@ -242,11 +227,7 @@ export default function Qianyue() {
     },
     { key: 'signDate', title: '协议签订时间', dataIndex: 'signDate', width: 110, align: 'center' },
     { key: 'agreementType', title: '协议类型', dataIndex: 'agreementType', width: 100, align: 'center' },
-    { key: 'leadUnit', title: '牵头单位', dataIndex: 'leadUnit', width: 160, render: v => renderUnits(v) },
-    { key: 'coUnits', title: '协同单位', dataIndex: 'coUnits', width: 170,
-      render: (v) => renderUnits(v)
-    },
-    { key: 'reporter', title: '申报人', dataIndex: 'reporter', width: 90, align: 'center' },
+    { key: 'reporter', title: '申报人', dataIndex: 'reporter', width: 176, align: 'center' },
     { key: 'reportTime', title: '申报时间', dataIndex: 'reportTime', width: 110, align: 'center',
       render: (_, r) => emptyTag(r._raw['申报时间'])
     },
@@ -259,7 +240,7 @@ export default function Qianyue() {
           { key: 'report', icon: <FileTextOutlined />, label: '进展汇报' },
           ...(tuikuPending ? [] : [
             { key: 'edit', icon: <EditOutlined />, label: '编辑' },
-            { key: 'transfer', icon: <ExportOutlined />, label: '移交' },
+            ...(record.transferred ? [] : [{ key: 'transfer', icon: <ExportOutlined />, label: '移交' }]),
             { key: 'tuiku', icon: <PauseCircleOutlined style={{ color: '#ff4d4f' }} />, label: '标记退库', danger: true },
           ]),
         ]
@@ -274,7 +255,7 @@ export default function Qianyue() {
             <span style={actionLinkStyle} onClick={() => handleDetail(record)}>
               <EyeOutlined /> 详情
             </span>
-            {isSponsor && (
+            {(isSponsor || (record.transferred && record.ownerUnits.includes(role.deptName))) && (
               <>
                 {!tuikuPending && (
                   <span style={actionLinkPrimaryStyle} onClick={() => handleToLuodi(record)}>
@@ -292,14 +273,14 @@ export default function Qianyue() {
         )
       }
     },
-  ], [isSponsor])
+  ], [isSponsor, role])
 
   const extraFilters = [
     { key: 'domesticForeign', dataIndex: 'domesticForeign', label: '内外资', type: 'select', options: [
       { label: '内资', value: '内资' },
       { label: '外资', value: '外资' },
     ]},
-    { key: 'leadUnit', dataIndex: 'leadUnit', label: '牵头单位', type: 'select', multiple: true, options: LEAD_UNIT_SELECT_GROUPS },
+    ownerFilter,
     { key: 'agreementType', label: '协议类型', type: 'select', options: [
       { label: '投资协议', value: '投资协议' },
       { label: '框架协议', value: '框架协议' },

@@ -13,7 +13,6 @@ import TuikuAuditModal from '../components/TuikuAuditModal'
 import { buildTuikuList } from './Tuiku'
 import mockData from '../mock/data.json'
 import {
-  normalizeResponsibleUnits,
   CITY_CODE_SEEDS,
 } from '../constants/projectEnums'
 import { useViewRole, msgStore, tuikuAuditStore, useTuikuAuditStore } from '../store/viewStore'
@@ -196,16 +195,6 @@ function assignStatusTag(status) {
 }
 
 // 详情展示全部单位
-function renderUnits(v) {
-  const list = normalizeResponsibleUnits(v)
-  if (list.length === 0) return emptyTag('')
-  const unitTagStyle = { background: '#e6f4ff', color: '#1677ff', border: '1px solid #91caff', margin: 0 }
-  return (
-    <Space size={4} wrap>
-      {list.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
-    </Space>
-  )
-}
 
 export default function TuikuDetail() {
   const { id } = useParams()
@@ -374,8 +363,8 @@ export default function TuikuDetail() {
                   <div style={sectionTitleStyle}>项目基础信息</div>
                   <Descriptions {...baseDescriptionsProps} style={{ marginBottom: 24 }}>
                     <Descriptions.Item label="项目名称" span={2}>{emptyTag(qianyueInfo.projectName)}</Descriptions.Item>
-                    <Descriptions.Item label="牵头单位">{renderUnits(qianyueInfo.leadUnit)}</Descriptions.Item>
-                    <Descriptions.Item label="协同单位" span={2}>{renderUnits(qianyueInfo.coUnits)}</Descriptions.Item>
+                    <Descriptions.Item label="当前责任人" span={3}>{qianyueInfo.ownerNames?.join('、') || '-'}</Descriptions.Item>
+                    <Descriptions.Item label="协同单位" span={3}>{qianyueInfo.coUnits?.join('、') || '-'}</Descriptions.Item>
                     <Descriptions.Item label="区级项目编码">{emptyTag(qianyueInfo.projectCode)}</Descriptions.Item>
                     <Descriptions.Item label="市级项目编码">{emptyTag(qianyueInfo.cityProjectCode)}</Descriptions.Item>
                     <Descriptions.Item label="内外资">{emptyTag(qianyueInfo.capitalNature)}</Descriptions.Item>
@@ -467,8 +456,8 @@ export default function TuikuDetail() {
                   <Descriptions {...baseDescriptionsProps}>
                     <Descriptions.Item label="项目名称">{emptyTag(record.projectName)}</Descriptions.Item>
                     <Descriptions.Item label="投资主体">{emptyTag(record.investorEntity)}</Descriptions.Item>
-                    <Descriptions.Item label="牵头单位">{renderUnits(record.leadUnit)}</Descriptions.Item>
-                    <Descriptions.Item label="协同单位" span={2}>{renderUnits(record.coUnits)}</Descriptions.Item>
+                    <Descriptions.Item label="当前责任人" span={3}>{record.ownerNames?.join('、') || '-'}</Descriptions.Item>
+                    <Descriptions.Item label="协同单位" span={3}>{record.coUnits?.join('、') || '-'}</Descriptions.Item>
                     <Descriptions.Item label="投资金额(亿元)">
                       {Number(record.investAmount) > 0
                         ? <span style={{ fontWeight: 600 }}>{Number(record.investAmount).toFixed(2)}</span>

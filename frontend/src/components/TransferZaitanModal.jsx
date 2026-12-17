@@ -76,7 +76,7 @@ export default function TransferZaitanModal({ open, projectData, onCancel, onOk 
     >
       <div style={{ marginBottom: 16, padding: '10px 14px', background: '#f6f8fa', borderRadius: 6, fontSize: 13, color: '#595959' }}>
         <div><span style={{ color: '#8c8c8c' }}>移交项目：</span>{projectData?.projectName}</div>
-        <div style={{ marginTop: 4 }}><span style={{ color: '#8c8c8c' }}>移交说明：</span>项目移交后由投促局与承接园区共同管理，园区可开展后续转签约、落地等工作；移交仅支持一次。</div>
+        <div style={{ marginTop: 4 }}><span style={{ color: '#8c8c8c' }}>移交说明：</span>项目移交后由原责任人与承接园区接口人共同管理，园区可开展后续转签约、落地等工作；移交仅支持一次。</div>
       </div>
       <Form form={form} layout="vertical" requiredMark>
         <Form.Item label="移交至园区" name="toDeptKey" rules={[{ required: true, message: '请选择移交至园区' }]}>
@@ -84,7 +84,7 @@ export default function TransferZaitanModal({ open, projectData, onCancel, onOk 
             placeholder="请选择园区"
             showSearch
             optionFilterProp="label"
-            options={PARK_UNITS.map(u => ({ label: u.name, value: u.key }))}
+            options={PARK_UNITS.filter(u => !projectData?.ownerUnits?.includes(u.name)).map(u => ({ label: u.name, value: u.key }))}
           />
         </Form.Item>
         <Form.Item label="移交说明" name="reason">

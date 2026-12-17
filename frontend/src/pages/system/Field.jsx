@@ -1,3 +1,4 @@
+import FilterBar from '../../components/FilterBar'
 import { useState, useMemo } from 'react'
 import {
   Table,
@@ -158,26 +159,24 @@ export default function Field() {
 
   return (
     <div className="page-container">
-      <div className="filter-bar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
-            新增字段
-          </Button>
-          <Select
-            style={{ width: 160 }}
-            placeholder="所属阶段"
-            value={stageFilter}
-            onChange={(v) => { setStageFilter(v); setPagination(p => ({ ...p, current: 1 })) }}
-            options={STAGE_OPTIONS}
-          />
-          <Button icon={<ReloadOutlined />} onClick={() => { setStageFilter(''); setPagination({ current: 1, pageSize: 10 }) }}>
-            重置
-          </Button>
-          <div style={{ marginLeft: 'auto', fontSize: 13, color: '#999' }}>
-            提示：通过开关控制字段是否在各阶段表单中显示
-          </div>
+      <FilterBar actions={<>
+        <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
+          新增字段
+        </Button>
+        <Button icon={<ReloadOutlined />} onClick={() => { setStageFilter(''); setPagination({ current: 1, pageSize: 10 }) }}>
+          重置
+        </Button>
+        <div style={{ marginLeft: 'auto', fontSize: 13, color: '#999' }}>
+          提示：通过开关控制字段是否在各阶段表单中显示
         </div>
-      </div>
+      </>}>
+        <Select
+          placeholder="所属阶段"
+          value={stageFilter}
+          onChange={(v) => { setStageFilter(v); setPagination(p => ({ ...p, current: 1 })) }}
+          options={STAGE_OPTIONS}
+        />
+      </FilterBar>
 
       <div className="table-card">
         <div className="table-toolbar">

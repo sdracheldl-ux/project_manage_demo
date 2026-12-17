@@ -1,3 +1,5 @@
+import { useClueRecord, findExtraClue, assignClue, returnClue, canTransferClue } from '../store/clueRecords'
+import { clueFields, reporterLabel } from '../store/owners'
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
@@ -152,12 +154,7 @@ const RC_CLUE_SEEDS = [
   },
 ]
 
-// 状态种子：与列表页 clueStateMap 预设一致（其余线索待分派）
-const STATUS_SEEDS = {
-  'rc-clue-1': { status: '跟进中', owner: '李俊', time: '2026-11-06 09:40', remark: '重点线索，请优先跟进' },
-  'rc-clue-3': { status: '跟进中', owner: '光谷生物城', time: '2026-11-13 15:20', remark: '' },
-  'rc-clue-4': { status: '无效', owner: '', time: '2026-11-10 11:05', reason: '企业明确表示近期无投资计划' },
-}
+
 
 // 计划投资总额(亿元)：空值显示 '-'
 function formatInvestAmount(v) {
@@ -176,12 +173,12 @@ export default function DailyClueDetail() {
 
   // 线索数据（与列表页线索同源构建，按路由参数回显）
   const [project, setProject] = useState(() => {
-    return RC_CLUE_SEEDS.find(p => p.key === clueId) || RC_CLUE_SEEDS[0]
+    return findExtraClue('daily', clueId) || RC_CLUE_SEEDS.find(p => p.key === clueId) || RC_CLUE_SEEDS[0]
   })
 
   // 状态机记录（null = 待分派）
-  const seed = STATUS_SEEDS[project.key] || null
-  const [clueState, setClueState] = useState(seed)
+  const [clueState, setClueState] = useClueRecord('daily', project.key)
+  const seed = clueState
   const status = clueState?.status || '待分派'
 
   const [editModalVisible, setEditModalVisible] = useState(false)
@@ -213,7 +210,7 @@ export default function DailyClueDetail() {
         id: 'sys-assign-1',
         type: PROGRESS_TYPE.SYSTEM,
         content: `分派至 ${seed.owner} 跟进${seed.remark ? `：${seed.remark}` : ''}`,
-        reporter: CURRENT_USER,
+        reporter: seed.assigner || CURRENT_USER,
         updateTime: seed.time,
       })
     }
@@ -297,6 +294,7 @@ export default function DailyClueDetail() {
   }
 
   const handleTransferOk = () => {
+    setClueState(prev => ({ ...prev, converted: true }))
     // 写入系统事件：线索转在谈（进展信息全部带入在谈项目）
     setProgressList(prev => [
       {
@@ -370,17 +368,18 @@ export default function DailyClueDetail() {
   const handleDistributeOk = async () => {
     try {
       const values = await distributeForm.validateFields()
+      const assignment = assignClue(values, new Date().toISOString())
       setProgressList(prev => [
         {
           id: `sys-assign-${Date.now()}`,
           type: PROGRESS_TYPE.SYSTEM,
           content: `分派至 ${values.lead} 跟进${values.remark ? `：${values.remark}` : ''}`,
-          reporter: CURRENT_USER,
+          reporter: assignment.assigner,
           updateTime: nowTime(),
         },
         ...prev,
       ])
-      setClueState({ status: '跟进中', owner: values.lead, time: nowTime(), remark: values.remark || '' })
+      setClueState(assignment)
       setDistributeVisible(false)
       message.success(`已分派至 ${values.lead}，线索进入跟进中`)
     } catch (e) {
@@ -427,7 +426,7 @@ export default function DailyClueDetail() {
         },
         ...prev,
       ])
-      setClueState(null)
+      setClueState(returnClue)
       setReturnVisible(false)
       message.success('线索已退回至分派人，分派人可再次分派')
     } catch (e) {
@@ -482,15 +481,19 @@ export default function DailyClueDetail() {
             <Button icon={<EditOutlined />} onClick={handleEditBasic}>
               编辑
             </Button>
-            <Button icon={<ExportOutlined />} onClick={handleToZaitan}>
-              转在谈
-            </Button>
+            {canTransferClue(clueState) && (
+              <Button icon={<ExportOutlined />} onClick={handleToZaitan}>
+                转在谈
+              </Button>
+            )}
             {/* 更多：撤回 / 退回 / 标记无效（demo 恒显演示；真实系统按角色与状态显示；线索不提供物理删除） */}
             <Dropdown
               menu={{
                 items: [
-                  { key: 'withdraw', icon: <UndoOutlined />, label: '撤回分派' },
-                  { key: 'return', icon: <RollbackOutlined />, label: '退回' },
+                  ...(status === '跟进中' ? [
+                    { key: 'withdraw', icon: <UndoOutlined />, label: '撤回分派' },
+                    { key: 'return', icon: <RollbackOutlined />, label: '退回' },
+                  ] : []),
                   { key: 'invalidate', icon: <StopOutlined />, label: '标记无效' },
                 ],
                 onClick: (e) => {
@@ -524,8 +527,8 @@ export default function DailyClueDetail() {
                     <Descriptions.Item label="线索编码">{project.clueCode || '-'}</Descriptions.Item>
                     <Descriptions.Item label="项目名称">{project.projectName}</Descriptions.Item>
                     {/* 申报单位 / 申报人：录入时由当前登录人及其所属单位自动带出，只读展示 */}
-                    <Descriptions.Item label="申报人">{project.reporter}</Descriptions.Item>
-                    <Descriptions.Item label="申报单位">{project.reporterOrg || '-'}</Descriptions.Item>
+                    <Descriptions.Item label="申报人">{reporterLabel(project)}</Descriptions.Item>
+                    <Descriptions.Item label="当前责任人">{clueFields(clueState?.owner).currentOwner || '—'}</Descriptions.Item>
                     <Descriptions.Item label="计划投资总额(亿元)">{formatInvestAmount(project.investAmount)}</Descriptions.Item>
                     <Descriptions.Item label="内外资">{project.capitalNature || '-'}</Descriptions.Item>
                     <Descriptions.Item label="来源地">{project.sourceArea}</Descriptions.Item>
@@ -621,7 +624,7 @@ export default function DailyClueDetail() {
         open={transferModalVisible}
         onCancel={() => setTransferModalVisible(false)}
         onOk={handleTransferOk}
-        projectData={project}
+        projectData={{ ...project, clueState, ...clueFields(clueState?.owner) }}
         codeLabel="线索编码"
         codeValue={project.clueCode}
       />

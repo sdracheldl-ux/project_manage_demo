@@ -202,18 +202,18 @@ export const transferStore = {
   getTransfers() {
     return transfers
   },
-  getTransferByProject(projectId) {
-    return transfers.find(t => String(t.projectId) === String(projectId)) || null
+  getTransferByProject(projectId, stage = 'zaitan') {
+    return transfers.find(t => (t.stage || 'zaitan') === stage && String(t.projectId) === String(projectId)) || null
   },
-  hasTransferred(projectId) {
-    return !!transferStore.getTransferByProject(projectId)
+  hasTransferred(projectId, stage) {
+    return !!transferStore.getTransferByProject(projectId, stage)
   },
   getTransfersByDept(deptKey) {
-    return transfers.filter(t => t.toDeptKey === deptKey)
+    return transfers.filter(t => (t.stage || 'zaitan') === 'zaitan' && t.toDeptKey === deptKey)
   },
   addTransfer(record) {
     // 一次移交约束：已有记录则忽略
-    if (transferStore.hasTransferred(record.projectId)) return
+    if (transferStore.hasTransferred(record.projectId, record.stage)) return
     transfers = [{ id: `tr-${Date.now()}`, ...record }, ...transfers]
     transferListeners.forEach(fn => fn())
   },

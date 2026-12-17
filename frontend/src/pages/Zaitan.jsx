@@ -1,5 +1,9 @@
+import FilterBar from '../components/FilterBar'
+import * as XLSX from 'xlsx'
+import { activityStore } from '../utils/activityStore'
+import { ownerFilter } from '../store/owners'
 import { matchesProjectOrInvestor } from '../utils/projectSearch'
-import { assignedProjects, addNegotiation, negotiations, saveUnits, projectAssignments, saveAssignments, createAssignments, negotiationUnits, signProject } from '../store/projectUnits'
+import { assignedProjects, saveCoUnits, addNegotiation, negotiations, projectAssignments, saveAssignments, createAssignments, negotiationUnits, signProject } from '../store/projectUnits'
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -26,8 +30,6 @@ import {
   ReloadOutlined,
   SettingOutlined,
   MoreOutlined,
-  UpOutlined,
-  DownOutlined,
   EyeOutlined,
   EditOutlined,
   FileTextOutlined,
@@ -48,7 +50,7 @@ import TransferZaitanModal from '../components/TransferZaitanModal'
 import DuplicateWarningModal from '../components/DuplicateWarningModal'
 import ImportModal from '../components/ImportModal'
 import ZaitanFormFields from '../components/ZaitanFormFields'
-import { LEAD_UNIT_SELECT_GROUPS, normalizeResponsibleUnits, DISTRICT_CODE_SEEDS, } from '../constants/projectEnums'
+import { DISTRICT_CODE_SEEDS } from '../constants/projectEnums'
 import { checkDuplicates, buildMouhuaZaitanLib } from '../utils/duplicateCheck'
 import { useViewRole, msgStore, transferStore, useTransferStore, useImported } from '../store/viewStore'
 import AiSummaryBar, { hl } from '../components/AiSummaryBar'
@@ -59,8 +61,10 @@ const { RangePicker } = DatePicker
 const ALL_COLUMNS = [
   { key: 'index', title: '序号', dataIndex: 'index', width: 55, align: 'center', fixed: 'left', required: true },
   { key: 'districtProjectCode', title: '区级项目编码', dataIndex: 'districtProjectCode', width: 130, align: 'center' },
-  { key: 'reporter', title: '申报人', dataIndex: 'reporter', width: 130, align: 'left', fixed: 'left', ellipsis: true },
+  { key: 'reporter', title: '申报人', dataIndex: 'reporter', width: 176, align: 'left', fixed: 'left', ellipsis: true },
   { key: 'projectName', title: '项目名称', dataIndex: 'projectName', width: 220, ellipsis: true, required: true },
+  { key: 'ownerNames', title: '当前责任人', dataIndex: 'ownerNames', width: 245, align: 'left' },
+  { key: 'coUnits', title: '协同单位', dataIndex: 'coUnits', width: 220 },
   { key: 'projectCategory', title: '项目分类', dataIndex: 'projectCategory', width: 85, align: 'center' },
   { key: 'currentNode', title: '当前节点', dataIndex: 'currentNode', width: 100, align: 'center',
     render: v => <Tag color={v === '不涉及' ? 'default' : 'processing'}>{v}</Tag> },
@@ -73,8 +77,6 @@ const ALL_COLUMNS = [
   { key: 'investorEntity', title: '投资主体', dataIndex: 'investorEntity', width: 180, ellipsis: true },
   { key: 'dockingDate', title: '对接时间', dataIndex: 'dockingDate', width: 105, align: 'center' },
   { key: 'investAmount', title: '计划投资总额(亿元)', dataIndex: 'investAmount', width: 145, align: 'right', sorter: true },
-  { key: 'leadUnit', title: '牵头单位', dataIndex: 'leadUnit', width: 160, render: v => renderUnits(v) },
-  { key: 'coUnits', title: '协同单位', dataIndex: 'coUnits', width: 200, ellipsis: true },
   { key: 'enterpriseCategory', title: '企业类别', dataIndex: 'enterpriseCategory', width: 150, ellipsis: true },
   { key: 'isStock', title: '是否存量企业', dataIndex: 'isStock', width: 100, align: 'center' },
   { key: 'registeredCapitalAmount', title: '注册资本(亿元)', dataIndex: 'registeredCapitalAmount', width: 120, align: 'right' },
@@ -89,25 +91,11 @@ const ALL_COLUMNS = [
 // 默认显示的列
 const DEFAULT_VISIBLE_KEYS = ALL_COLUMNS.map(c => c.key)
 
-// 责任单位 Tag 展示：空显示 '-'，最多显示 3 个，超出 +N
-const unitTagStyle = { color: '#1677ff', background: '#e6f4ff', borderColor: '#91caff' }
-const renderUnits = (v) => {
-  const units = normalizeResponsibleUnits(v)
-  if (units.length === 0) return <span style={{ color: '#bfbfbf' }}>-</span>
-  const shown = units.slice(0, 3)
-  return (
-    <>
-      {shown.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
-      {units.length > 3 && <Tag style={unitTagStyle}>+{units.length - shown.length}</Tag>}
-    </>
-  )
-}
-
 export default function Zaitan() {
   const navigate = useNavigate()
   const { role, isSponsor, myDeptKey } = useViewRole()
   // 订阅移交记录变化（移交后菜单/列表同步刷新）
-  useTransferStore()
+  const transfers = useTransferStore()
 
   // 接收方视角下可见项目：分派给我的 ∪ 移交给我的（sponsor 为 null 表示全量）
   const allowedProjectIds = (() => {
@@ -127,13 +115,12 @@ export default function Zaitan() {
     minAmount: undefined,
     maxAmount: undefined,
     dateRange: null,
-    leadUnit: undefined,
+    ownerUnits: undefined,
     isOverflow: undefined,
     isKeyProject: undefined,
   })
   const [selectedRowKeys, setSelectedRowKeys] = useState([])
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10 })
-  const [filterExpanded, setFilterExpanded] = useState(false)
   const [visibleColumnKeys, setVisibleColumnKeys] = useState(DEFAULT_VISIBLE_KEYS)
   const [columnPopoverOpen, setColumnPopoverOpen] = useState(false)
 
@@ -210,7 +197,7 @@ export default function Zaitan() {
         })(),
       }
     })
-  }, [importedRows, extraRows])
+  }, [importedRows, extraRows, transfers])
 
   // ===== 新增在谈项目（判重：谋划库 + 在谈库，命中弹 DuplicateWarningModal）=====
   const handleAddProject = () => {
@@ -222,7 +209,7 @@ export default function Zaitan() {
   const doAddSave = async (values) => {
     try {
       setAddLoading(true)
-      const newItem = addNegotiation(values, { reporter: role ? `${role.deptName}-${role.userName}` : '-' })
+      const newItem = addNegotiation(values, { reporterOrg: '区投促局', reporter: role.userName })
       const districtProjectCode = newItem['区级项目编码']
       setExtraRows(prev => [newItem, ...prev])
       message.success(`在谈项目新增成功，区级项目编码：${districtProjectCode}`)
@@ -339,8 +326,8 @@ export default function Zaitan() {
       if (filters.currentNode && r.currentNode !== filters.currentNode) return false
       if (filters.isKeyProject && r.isKeyProject !== filters.isKeyProject) return false
       if (filters.isOverflow && r.isOverflow !== filters.isOverflow) return false
-      if (Array.isArray(filters.leadUnit) && filters.leadUnit.length > 0) {
-        if (!filters.leadUnit.includes(r.leadUnit)) return false
+      if (Array.isArray(filters.ownerUnits) && filters.ownerUnits.length > 0) {
+        if (!filters.ownerUnits.some(unit => r.ownerUnits.includes(unit))) return false
       }
       const amt = Number(r.investAmount) || 0
       if (filters.minAmount !== undefined && filters.minAmount !== '' && amt < Number(filters.minAmount)) return false
@@ -372,7 +359,7 @@ export default function Zaitan() {
       projectName: '', industryType: undefined, category: undefined,
       chushangType: undefined, domesticForeign: undefined, projectCategory: undefined,
       minAmount: undefined, maxAmount: undefined, dateRange: null,
-      leadUnit: undefined, isOverflow: undefined, isKeyProject: undefined,
+      ownerUnits: undefined, isOverflow: undefined, isKeyProject: undefined,
     })
   }
 
@@ -446,9 +433,28 @@ export default function Zaitan() {
     message.success(`已成功分派给 ${targets.length} 个单位`)
   }
 
+  const exportProjects = () => {
+    if (!filteredData.length) return message.info('当前无数据可导出')
+    const progress = activityStore.getAll().filter(a => a.stage === 'zaitan' && a.type === 'progress')
+    const rows = filteredData.map(row => {
+      const latest = progress.find(a => String(a.projectId) === String(row.key))
+      return {
+        区级项目编码: row.districtProjectCode, 项目名称: row.projectName, 申报人: row.reporter,
+        当前责任人: row.ownerNames.join('、'), 协同单位: row.coUnits.join('、'), 当前责任单位: row.ownerUnits.join('、'),
+        招商小组: row.owners.map(o => o.group).filter(Boolean).join('、'),
+        是否重点在谈项目: row.isKeyProject, 投资主体: row.investorEntity, '计划投资总额(亿元)': row.investAmount,
+        项目简介: row.projectDesc, 最新进展: latest?.summary || '', 进展时间: latest?.time || '',
+      }
+    })
+    const book = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), '跟踪洽谈')
+    XLSX.writeFile(book, '跟踪洽谈项目.xlsx')
+  }
+
   const handleProgressOk = async () => {
     try {
-      await progressForm.validateFields()
+      const { content } = await progressForm.validateFields()
+      activityStore.addActivity({ stage: 'zaitan', projectId: currentProject.key, projectName: currentProject.projectName, type: 'progress', summary: content })
       setProgressLoading(true)
       message.success('进展汇报已提交（demo示意）')
       setProgressModalVisible(false)
@@ -467,14 +473,13 @@ export default function Zaitan() {
   }
 
   const handleEditOk = (values) => {
-    saveUnits(currentProject.key, values)
+    saveCoUnits(currentProject.key, values.coUnits)
     setExtraRows(prev => [...prev])
     setEditModalVisible(false)
     setCurrentProject(null)
   }
 
   const selectCommon = { allowClear: true, style: { width: '100%' } }
-  const fw = 140
 
   const actionLinkStyle = { color: '#1677ff', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 14, cursor: 'pointer' }
 
@@ -511,8 +516,8 @@ export default function Zaitan() {
         ? <span style={{ color: '#bfbfbf' }}>-</span>
         : Number(v).toFixed(2)
     }
-    if (col.dataIndex === 'leadUnit' || col.dataIndex === 'coUnits') {
-      return renderUnits(v)
+    if (col.dataIndex === 'ownerNames' || col.dataIndex === 'coUnits') {
+      return v?.join('、') || '-'
     }
     if (col.dataIndex === 'action') {
       return (
@@ -596,94 +601,75 @@ export default function Zaitan() {
     <div className="page-container">
       {summaryNode}
       {/* 筛选区域 */}
-      <div className="filter-bar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <Input style={{ width: 190 }} placeholder="项目/投资主体名称"
-            prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
-            value={filters.projectName} allowClear
-            onChange={e => {
-              setFilters({ ...filters, projectName: e.target.value })
-              setPagination(p => ({ ...p, current: 1 }))
-            }}
-            onPressEnter={handleSearch}
-          />
-          <Select placeholder="项目分类" {...selectCommon} style={{ width: fw }}
-            value={filters.projectCategory} onChange={(v) => setFilters({ ...filters, projectCategory: v, currentNode: undefined })}
-            options={['政策类', '投资类', '供地类', '其他'].map(v => ({ label: v, value: v }))} />
-          <Select placeholder="当前节点" {...selectCommon} style={{ width: fw }}
-            value={filters.currentNode} onChange={(v) => setFilters({ ...filters, currentNode: v })}
-            options={['国企投决会', '投委会', '常务会', '供地会', '不涉及'].map(v => ({ label: v, value: v }))} />
-          <Select placeholder="产业类别" {...selectCommon} style={{ width: fw }}
-            value={filters.category} onChange={(v) => setFilters({ ...filters, category: v })}
-            options={industryCategoryOptions} />
-          <Select placeholder="行业类别" {...selectCommon} style={{ width: fw }}
-            value={filters.industryType} onChange={(v) => setFilters({ ...filters, industryType: v })}
-            options={industryTypeOptions} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <InputNumber placeholder="投资金额" style={{ width: 110 }}
-              value={filters.minAmount} onChange={(v) => setFilters({ ...filters, minAmount: v })}
-              min={0} precision={2} addonAfter="亿" />
-            <span style={{ color: '#bfbfbf' }}>--</span>
-            <InputNumber placeholder="投资金额" style={{ width: 110 }}
-              value={filters.maxAmount} onChange={(v) => setFilters({ ...filters, maxAmount: v })}
-              min={0} precision={2} addonAfter="亿" />
-          </div>
-          <RangePicker style={{ width: 260 }} value={filters.dateRange}
-            onChange={(v) => setFilters({ ...filters, dateRange: v })} />
-          <Select
-            mode="multiple"
-            placeholder="牵头单位"
-            style={{ width: 220 }}
-            value={filters.leadUnit}
-            onChange={(v) => setFilters({ ...filters, leadUnit: v })}
-            options={LEAD_UNIT_SELECT_GROUPS}
-            allowClear
-            showSearch
-            maxTagCount="responsive"
-          />
-          <div style={{ flex: 1, textAlign: 'right' }}>
-            <Button
-              type="link"
-              icon={filterExpanded ? <UpOutlined /> : <DownOutlined />}
-              onClick={() => setFilterExpanded(!filterExpanded)}
-              style={{ padding: '4px 0', fontSize: 13 }}
-            >
-              {filterExpanded ? '收起' : '展开'}
-            </Button>
-          </div>
-        </div>
-
-        {filterExpanded && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
-            <Select placeholder="楚商类型" {...selectCommon} style={{ width: fw }}
-              value={filters.chushangType} onChange={(v) => setFilters({ ...filters, chushangType: v })}
-              options={['湖北籍企业家', '武汉校友', '非楚商', '泛楚商'].map(v => ({ label: v, value: v }))} />
-            <Select placeholder="内外资" {...selectCommon} style={{ width: fw }}
-              value={filters.domesticForeign} onChange={(v) => setFilters({ ...filters, domesticForeign: v })}
-              options={[{ label: '内资', value: '内资' }, { label: '外资', value: '外资' }]} />
-            <Select placeholder="是否产业外溢" {...selectCommon} style={{ width: fw }}
-              value={filters.isOverflow} onChange={(v) => setFilters({ ...filters, isOverflow: v })}
-              options={[{ label: '是', value: '是' }, { label: '否', value: '否' }]} />
-            <Select placeholder="是否重点在谈项目" {...selectCommon} style={{ width: 180 }}
-              value={filters.isKeyProject} onChange={(v) => setFilters({ ...filters, isKeyProject: v })}
-              options={[{ label: '是', value: '是' }, { label: '否', value: '否' }]} />
-          </div>
+      <FilterBar actions={<>
+        <Button type="primary" icon={<SearchOutlined />} onClick={handleSearch}>
+          搜索
+        </Button>
+        {isSponsor && (
+          <Button icon={<ExportOutlined />} onClick={exportProjects}>
+            导出
+          </Button>
         )}
-
-        <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
-          <Button type="primary" icon={<SearchOutlined />} onClick={handleSearch}>
-            搜索
-          </Button>
-          {isSponsor && (
-            <Button icon={<ExportOutlined />} onClick={() => message.success('导出任务已提交，请在消息中心查看')}>
-              导出
-            </Button>
-          )}
-          <Button icon={<ReloadOutlined />} onClick={handleReset}>
-            重置
-          </Button>
+        <Button icon={<ReloadOutlined />} onClick={handleReset}>
+          重置
+        </Button>
+      </>}>
+        <Input placeholder="项目/投资主体名称"
+          prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
+          value={filters.projectName} allowClear
+          onChange={e => {
+            setFilters({ ...filters, projectName: e.target.value })
+            setPagination(p => ({ ...p, current: 1 }))
+          }}
+          onPressEnter={handleSearch}
+        />
+        <Select placeholder="项目分类" {...selectCommon}
+          value={filters.projectCategory} onChange={(v) => setFilters({ ...filters, projectCategory: v, currentNode: undefined })}
+          options={['政策类', '投资类', '供地类', '其他'].map(v => ({ label: v, value: v }))} />
+        <Select placeholder="当前节点" {...selectCommon}
+          value={filters.currentNode} onChange={(v) => setFilters({ ...filters, currentNode: v })}
+          options={['国企投决会', '投委会', '常务会', '供地会', '不涉及'].map(v => ({ label: v, value: v }))} />
+        <Select placeholder="产业类别" {...selectCommon}
+          value={filters.category} onChange={(v) => setFilters({ ...filters, category: v })}
+          options={industryCategoryOptions} />
+        <Select placeholder="行业类别" {...selectCommon}
+          value={filters.industryType} onChange={(v) => setFilters({ ...filters, industryType: v })}
+          options={industryTypeOptions} />
+        <div className="filter-amount">
+          <span style={{ color: '#595959' }}>投资额(亿)</span>
+          <InputNumber aria-label="投资下限（亿元）" placeholder="最低" style={{ width: '100%' }}
+            value={filters.minAmount} onChange={(v) => setFilters({ ...filters, minAmount: v })}
+            min={0} precision={2} />
+          <span style={{ color: '#bfbfbf' }}>--</span>
+          <InputNumber aria-label="投资上限（亿元）" placeholder="最高" style={{ width: '100%' }}
+            value={filters.maxAmount} onChange={(v) => setFilters({ ...filters, maxAmount: v })}
+            min={0} precision={2} />
         </div>
-      </div>
+        <RangePicker value={filters.dateRange}
+          onChange={(v) => setFilters({ ...filters, dateRange: v })} />
+        <Select
+          mode="multiple"
+          placeholder="当前责任单位"
+          value={filters.ownerUnits}
+          onChange={(v) => setFilters({ ...filters, ownerUnits: v })}
+          options={ownerFilter.options}
+          allowClear
+          showSearch
+          maxTagCount="responsive"
+        />
+        <Select placeholder="楚商类型" {...selectCommon}
+          value={filters.chushangType} onChange={(v) => setFilters({ ...filters, chushangType: v })}
+          options={['湖北籍企业家', '武汉校友', '非楚商', '泛楚商'].map(v => ({ label: v, value: v }))} />
+        <Select placeholder="内外资" {...selectCommon}
+          value={filters.domesticForeign} onChange={(v) => setFilters({ ...filters, domesticForeign: v })}
+          options={[{ label: '内资', value: '内资' }, { label: '外资', value: '外资' }]} />
+        <Select placeholder="是否产业外溢" {...selectCommon}
+          value={filters.isOverflow} onChange={(v) => setFilters({ ...filters, isOverflow: v })}
+          options={[{ label: '是', value: '是' }, { label: '否', value: '否' }]} />
+        <Select placeholder="是否重点在谈项目" {...selectCommon}
+          value={filters.isKeyProject} onChange={(v) => setFilters({ ...filters, isKeyProject: v })}
+          options={[{ label: '是', value: '是' }, { label: '否', value: '否' }]} />
+      </FilterBar>
 
       {/* 表格区域 */}
       <div className="table-card">

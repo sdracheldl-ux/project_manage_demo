@@ -23,7 +23,6 @@ import { useViewRole, msgStore, tuikuAuditStore, useTuikuAuditStore, transferSto
 import { activityStore } from '../utils/activityStore'
 import { findUnitByKey } from '../constants/assignConfig'
 import {
-  normalizeResponsibleUnits,
   CITY_CODE_SEEDS,
 } from '../constants/projectEnums'
 import {
@@ -53,18 +52,8 @@ function formatDate(d) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
-const unitTagStyle = { background: '#e6f4ff', color: '#1677ff', border: '1px solid #91caff', margin: 0 }
 
 // 详情展示全部单位
-function renderUnits(v) {
-  const list = normalizeResponsibleUnits(v)
-  if (list.length === 0) return <span style={{ color: '#bfbfbf' }}>-</span>
-  return (
-    <Space size={4} wrap>
-      {list.map((u) => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
-    </Space>
-  )
-}
 
 export default function QianyueDetail() {
   const { id } = useParams()
@@ -73,7 +62,7 @@ export default function QianyueDetail() {
   const { role, isSponsor, myDeptKey } = useViewRole()
 
   // 构造mock项目数据（从qianyue mock数据读取，扩展完整字段）
-  const [project, setProject] = useState(() => {
+  const [baseProject, setProject] = useState(() => {
     const item = signedRows.get(id) || mockData.qianyue.find(i => String(i.id) === String(id)) || mockData.qianyue[0]
     const rowIdx = Math.max(0, mockData.qianyue.indexOf(item))
     const seed = (v, i) => (v && v !== '-' ? v : ['政策类', '投资类', '供地类', '其他'][i % 4])
@@ -129,6 +118,7 @@ export default function QianyueDetail() {
       signSubject: item['签约主体(洽谈主体)'] || item['签约主体'] || '-',
     }
   })
+  const project = { ...baseProject, ...archiveUnits(baseProject) }
 
   const [activeTab, setActiveTab] = useState('basic')
   const [editModalVisible, setEditModalVisible] = useState(false)
@@ -259,7 +249,8 @@ export default function QianyueDetail() {
     return assignList.filter(a => a.toDeptKey === myDeptKey)
   }, [assignList, isSponsor, myDeptKey])
 
-  const hasAccess = isSponsor || assignList.some(a => a.toDeptKey === myDeptKey)
+  const canManage = isSponsor || (project.transferred && project.ownerUnits.includes(role.deptName))
+  const hasAccess = canManage || assignList.some(a => a.toDeptKey === myDeptKey)
 
   const handleBack = () => navigate('/project/qianyue')
 
@@ -475,26 +466,26 @@ export default function QianyueDetail() {
                 退库审核中
               </Tag>
             )}
-            {!isSponsor && (
+            {!canManage && (
               <Tag color="orange" style={{ fontSize: 12, padding: '4px 10px' }}>
                 当前为接收方视角，仅可查看项目信息
               </Tag>
             )}
           </div>
           <Space size={8}>
-            {isSponsor && (
+            {canManage && (
               <>
                 <Button type="primary" icon={<PlusOutlined />} onClick={() => setProgressModalVisible(true)}>进展汇报</Button>
                 <Button className="ai-grad-btn" icon={<RobotOutlined />} onClick={() => setAiVisible(true)}>AI 月度摘要</Button>
                 {!tuikuPending && (
                   <>
                     <Button icon={<EditOutlined />} onClick={() => setEditModalVisible(true)}>编辑</Button>
-                    <Button icon={<ExportOutlined />} onClick={() => setTransferVisible(true)}>移交</Button>
+                    {!project.transferred && <Button icon={<ExportOutlined />} onClick={() => setTransferVisible(true)}>移交</Button>}
                     <Button icon={<ExportOutlined />} onClick={handleToLuodi}>推进落地</Button>
                   </>
                 )}
                 {/* 退库审核中不可重复申请 */}
-                {!tuikuPending && (
+                {isSponsor && !tuikuPending && (
                   <Button danger icon={<PauseCircleOutlined />} onClick={() => { setTuikuReason(''); setTuikuVisible(true) }}>
                     标记退库
                   </Button>
@@ -517,8 +508,8 @@ export default function QianyueDetail() {
                 <div style={sectionTitleStyle}>项目基础信息</div>
                 <Descriptions {...baseDescriptionsProps} style={{ marginBottom: 24 }}>
                   <Descriptions.Item label="项目名称" span={2}>{emptyTag(project.projectName)}</Descriptions.Item>
-                  <Descriptions.Item label="牵头单位">{renderUnits(project.leadUnit)}</Descriptions.Item>
-                  <Descriptions.Item label="协同单位" span={2}>{renderUnits(project.coUnits)}</Descriptions.Item>
+                  <Descriptions.Item label="当前责任人" span={3}>{project.ownerNames?.join('、') || '-'}</Descriptions.Item>
+                  <Descriptions.Item label="协同单位" span={3}>{project.coUnits?.join('、') || '-'}</Descriptions.Item>
                   <Descriptions.Item label="区级项目编码">{emptyTag(project.projectCode)}</Descriptions.Item>
                   <Descriptions.Item label="市级项目编码">{emptyTag(project.cityProjectCode)}</Descriptions.Item>
                   <Descriptions.Item label="内外资">{emptyTag(project.capitalNature)}</Descriptions.Item>
@@ -820,7 +811,7 @@ export default function QianyueDetail() {
         feedbacks={assignList.flatMap((a) =>
           (a.feedbacks || []).map((fb) => ({ unit: a.toDeptName, time: fb.time, content: fb.content })),
         )}
-        transfer={transferStore.getTransferByProject(project.key)}
+        transfer={transferStore.getTransferByProject(project.key, 'qianyue')}
         intro={project.projectDesc}
         investAmount={project.investAmount}
         industryCategory={project.industryCategory}

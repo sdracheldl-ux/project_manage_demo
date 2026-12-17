@@ -1,3 +1,4 @@
+import FilterBar from './FilterBar'
 import { matchesProjectOrInvestor } from '../utils/projectSearch'
 import { useState, useMemo } from 'react'
 import {
@@ -6,7 +7,7 @@ import {
 } from 'antd'
 import {
   SearchOutlined, ExportOutlined, ReloadOutlined, PlusOutlined, SettingOutlined,
-  MoreOutlined, UpOutlined, DownOutlined, EyeOutlined, FileTextOutlined,
+  MoreOutlined, EyeOutlined, FileTextOutlined,
   PauseCircleOutlined, ImportOutlined, CheckCircleOutlined, ArrowRightOutlined,
   ExclamationCircleOutlined,
 } from '@ant-design/icons'
@@ -50,7 +51,6 @@ export default function GenericProjectList({
   })
   const [selectedRowKeys, setSelectedRowKeys] = useState([])
   const [pagination, setPagination] = useState({ current: 1, pageSize: 10 })
-  const [filterExpanded, setFilterExpanded] = useState(false)
   const [columnPopoverOpen, setColumnPopoverOpen] = useState(false)
   const [tuikuVisible, setTuikuVisible] = useState(false)
   const [tuikuRecord, setTuikuRecord] = useState(null)
@@ -168,7 +168,6 @@ export default function GenericProjectList({
   }
 
   const actionLinkStyle = { color: '#1677ff', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 14, cursor: 'pointer' }
-  const fw = 140
   const selectCommon = { allowClear: true, style: { width: '100%' } }
 
   // 构建列
@@ -210,130 +209,72 @@ export default function GenericProjectList({
   return (
     <div className="page-container">
       {headerSlot}
-      <div className="filter-bar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <Input style={{ width: searchInvestor ? 190 : fw }} placeholder={searchInvestor ? '项目/投资主体名称' : '项目名称'}
-            prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
-            value={filters.projectName} allowClear
-            onChange={e => {
-              setFilters({ ...filters, projectName: e.target.value })
-              setPagination(p => ({ ...p, current: 1 }))
-            }}
-            onPressEnter={handleSearch}
-          />
-          <Select placeholder="产业类别" {...selectCommon} style={{ width: fw }}
-            value={filters.category} onChange={(v) => setFilters({ ...filters, category: v })}
-            options={industryCategoryOptions} />
-          <Select placeholder="行业类别" {...selectCommon} style={{ width: fw }}
-            value={filters.industryType} onChange={(v) => setFilters({ ...filters, industryType: v })}
-            options={industryTypeOptions} />
-          {!hiddenFilters.includes('acceptStatus') && (
-            <Select placeholder="承接状态" {...selectCommon} style={{ width: fw }}
-              value={filters.acceptStatus} onChange={(v) => setFilters({ ...filters, acceptStatus: v })}
-              options={[{ label: '已承接', value: 'accepted' }, { label: '待承接', value: 'pending' }]} />
-          )}
-          {!hiddenFilters.includes('auditStatus') && (
-            <Select placeholder="审核状态" {...selectCommon} style={{ width: fw }}
-              value={filters.auditStatus} onChange={(v) => setFilters({ ...filters, auditStatus: v })}
-              options={[{ label: '已审核通过', value: 'passed' }, { label: '待审核', value: 'pending' }, { label: '审核不通过', value: 'rejected' }]} />
-          )}
-          {!hiddenFilters.includes('capitalNature') && (
-            <Select placeholder="内外资" {...selectCommon} style={{ width: fw }}
-              value={filters.capitalNature} onChange={(v) => setFilters({ ...filters, capitalNature: v })}
-              options={[{ label: '内资', value: '内资' }, { label: '外资', value: '外资' }]} />
-          )}
-          <RangePicker style={{ width: 260 }} value={filters.dateRange}
-            onChange={(v) => setFilters({ ...filters, dateRange: v })} />
-          {(topFilters || []).filter(f => !f.expanded).map(f => (
-            <Select key={f.key} placeholder={f.label} {...selectCommon}
-              mode={f.multiple ? 'multiple' : undefined}
-              options={f.options}
-              showSearch
-              allowClear
-              maxTagCount="responsive"
-              style={{ width: f.width || (f.multiple ? 220 : fw) }}
-              value={filters[f.key]} onChange={(v) => setFilters({ ...filters, [f.key]: v })} />
-          ))}
-          {(() => {
-            const hasExpandContent =
-              (extraFilters && extraFilters.length > 0) ||
-              (topFilters || []).some(f => f.expanded) ||
-              !hiddenFilters.includes('warnStatus') ||
-              !hiddenFilters.includes('enterpriseNature')
-            return hasExpandContent ? (
-              <div style={{ flex: 1, textAlign: 'right' }}>
-                <Button type="link"
-                  icon={filterExpanded ? <UpOutlined /> : <DownOutlined />}
-                  onClick={() => setFilterExpanded(!filterExpanded)}
-                  style={{ padding: '4px 0', fontSize: 13 }}>
-                  {filterExpanded ? '收起' : '展开'}
-                </Button>
-              </div>
-            ) : null
-          })()}
-        </div>
-
-        {filterExpanded && extraFilters && extraFilters.length > 0 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
-            {extraFilters.map(f => {
-              if (f.type === 'input') {
-                return <Input key={f.key} allowClear={f.match === 'contains'} style={{ width: f.width || fw }} placeholder={f.placeholder || f.label} suffix={f.suffix}
-                  value={filters[f.key] || ''} onChange={(e) => setFilters({ ...filters, [f.key]: e.target.value })} />
-              }
-              if (f.type === 'dateRange') {
-                return <RangePicker key={f.key} style={{ width: f.width || 260 }} value={filters[f.key]}
-                  placeholder={f.placeholder || ['开始日期', '结束日期']}
-                  onChange={(v) => setFilters({ ...filters, [f.key]: v })} />
-              }
-              return <Select key={f.key} placeholder={f.label} {...selectCommon} optionFilterProp={f.optionFilterProp}
-                mode={f.multiple ? 'multiple' : undefined}
-                options={f.options}
-                showSearch
-                allowClear
-                maxTagCount="responsive"
-                style={{ width: f.width || (f.multiple ? 220 : fw) }}
-                value={filters[f.key]} onChange={(v) => setFilters({ ...filters, [f.key]: v })} />
-            })}
-          </div>
+      <FilterBar actions={<>
+        <Button type="primary" icon={<SearchOutlined />} onClick={handleSearch}>搜索</Button>
+        <Button icon={<ExportOutlined />} onClick={() => message.success('导出任务已提交')}>导出</Button>
+        <Button icon={<ReloadOutlined />} onClick={handleReset}>重置</Button>
+      </>}>
+        <Input placeholder={searchInvestor ? '项目/投资主体名称' : '项目名称'}
+          prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
+          value={filters.projectName} allowClear
+          onChange={e => {
+            setFilters({ ...filters, projectName: e.target.value })
+            setPagination(p => ({ ...p, current: 1 }))
+          }}
+          onPressEnter={handleSearch}
+        />
+        <Select placeholder="产业类别" {...selectCommon}
+          value={filters.category} onChange={(v) => setFilters({ ...filters, category: v })}
+          options={industryCategoryOptions} />
+        <Select placeholder="行业类别" {...selectCommon}
+          value={filters.industryType} onChange={(v) => setFilters({ ...filters, industryType: v })}
+          options={industryTypeOptions} />
+        {!hiddenFilters.includes('acceptStatus') && (
+          <Select placeholder="承接状态" {...selectCommon}
+            value={filters.acceptStatus} onChange={(v) => setFilters({ ...filters, acceptStatus: v })}
+            options={[{ label: '已承接', value: 'accepted' }, { label: '待承接', value: 'pending' }]} />
         )}
-
-        {filterExpanded && (() => {
-          // 展开区：topFilters 中标记 expanded 的筛选项 + 预警状态/企业性质（展开区无内容时不渲染该行）
-          const expandedTop = (topFilters || []).filter(f => f.expanded)
-          const hasNatureFilters = !hiddenFilters.includes('warnStatus') || !hiddenFilters.includes('enterpriseNature')
-          if (expandedTop.length === 0 && !hasNatureFilters) return null
-          return (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
-              {expandedTop.map(f => (
-                <Select key={f.key} placeholder={f.label} {...selectCommon}
-                  mode={f.multiple ? 'multiple' : undefined}
-                  options={f.options}
-                  showSearch
-                  allowClear
-                  maxTagCount="responsive"
-                  style={{ width: f.width || (f.multiple ? 220 : fw) }}
-                  value={filters[f.key]} onChange={(v) => setFilters({ ...filters, [f.key]: v })} />
-              ))}
-              {!hiddenFilters.includes('warnStatus') && (
-                <Select placeholder="预警状态" {...selectCommon} style={{ width: fw }}
-                  value={filters.warnStatus} onChange={(v) => setFilters({ ...filters, warnStatus: v })}
-                  options={[{ label: '红色预警', value: 'red' }, { label: '黄色预警', value: 'yellow' }, { label: '正常', value: 'normal' }]} />
-              )}
-              {!hiddenFilters.includes('enterpriseNature') && (
-                <Select placeholder="企业性质" {...selectCommon} style={{ width: fw }}
-                  value={filters.enterpriseNature} onChange={(v) => setFilters({ ...filters, enterpriseNature: v })}
-                  options={[{ label: '国企（央企）', value: 'central_soe' }, { label: '国企（地方）', value: 'local_soe' }, { label: '民企', value: 'private' }, { label: '外企', value: 'foreign' }]} />
-              )}
-            </div>
-          )
-        })()}
-
-        <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
-          <Button type="primary" icon={<SearchOutlined />} onClick={handleSearch}>搜索</Button>
-          <Button icon={<ExportOutlined />} onClick={() => message.success('导出任务已提交')}>导出</Button>
-          <Button icon={<ReloadOutlined />} onClick={handleReset}>重置</Button>
-        </div>
-      </div>
+        {!hiddenFilters.includes('auditStatus') && (
+          <Select placeholder="审核状态" {...selectCommon}
+            value={filters.auditStatus} onChange={(v) => setFilters({ ...filters, auditStatus: v })}
+            options={[{ label: '已审核通过', value: 'passed' }, { label: '待审核', value: 'pending' }, { label: '审核不通过', value: 'rejected' }]} />
+        )}
+        {!hiddenFilters.includes('capitalNature') && (
+          <Select placeholder="内外资" {...selectCommon}
+            value={filters.capitalNature} onChange={(v) => setFilters({ ...filters, capitalNature: v })}
+            options={[{ label: '内资', value: '内资' }, { label: '外资', value: '外资' }]} />
+        )}
+        <RangePicker value={filters.dateRange}
+          onChange={(v) => setFilters({ ...filters, dateRange: v })} />
+        {[...(topFilters || []), ...(extraFilters || [])].map(f => {
+          if (f.type === 'input') {
+            return <Input key={f.key} allowClear={f.match === 'contains'} placeholder={f.placeholder || f.label} suffix={f.suffix}
+              value={filters[f.key] || ''} onChange={(e) => setFilters({ ...filters, [f.key]: e.target.value })} />
+          }
+          if (f.type === 'dateRange') {
+            return <RangePicker key={f.key} value={filters[f.key]}
+              placeholder={f.placeholder || ['开始日期', '结束日期']}
+              onChange={(v) => setFilters({ ...filters, [f.key]: v })} />
+          }
+          return <Select key={f.key} placeholder={f.label} {...selectCommon} optionFilterProp={f.optionFilterProp}
+            mode={f.multiple ? 'multiple' : undefined}
+            options={f.options}
+            showSearch
+            allowClear
+            maxTagCount="responsive"
+            value={filters[f.key]} onChange={(v) => setFilters({ ...filters, [f.key]: v })} />
+        })}
+        {!hiddenFilters.includes('warnStatus') && (
+          <Select placeholder="预警状态" {...selectCommon}
+            value={filters.warnStatus} onChange={(v) => setFilters({ ...filters, warnStatus: v })}
+            options={[{ label: '红色预警', value: 'red' }, { label: '黄色预警', value: 'yellow' }, { label: '正常', value: 'normal' }]} />
+        )}
+        {!hiddenFilters.includes('enterpriseNature') && (
+          <Select placeholder="企业性质" {...selectCommon}
+            value={filters.enterpriseNature} onChange={(v) => setFilters({ ...filters, enterpriseNature: v })}
+            options={[{ label: '国企（央企）', value: 'central_soe' }, { label: '国企（地方）', value: 'local_soe' }, { label: '民企', value: 'private' }, { label: '外企', value: 'foreign' }]} />
+        )}
+      </FilterBar>
 
       {/* 统计区插槽（筛选栏与列表之间） */}
       {statsSlot && <div style={{ marginBottom: 12 }}>{statsSlot}</div>}

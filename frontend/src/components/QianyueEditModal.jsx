@@ -1,5 +1,3 @@
-import { unitFields } from '../store/projectUnits'
-import ProjectUnitFields from './ProjectUnitFields'
 import { useEffect, useState } from 'react'
 import { Modal, Form, Row, Col, Input, InputNumber, Select, Cascader, DatePicker, Radio, Upload, Button, message } from 'antd'
 import { UploadOutlined } from '@ant-design/icons'
@@ -82,7 +80,6 @@ export default function QianyueEditModal({ open, projectData, onCancel, onOk }) 
         // 基础信息
         projectCode: clean(g('projectCode', 'districtProjectCode', '区级项目编码', '编号')),
         projectName: clean(g('projectName', '项目名称')),
-        ...unitFields(projectData),
         capitalNature: clean(g('capitalNature', '内外资')),
         sourceRegion: toCascader(clean(g('sourceRegion', 'sourceArea', '来源地'))),
         industryType: clean(g('industryType', '产业类别')),
@@ -190,7 +187,6 @@ export default function QianyueEditModal({ open, projectData, onCancel, onOk }) 
             </Form.Item>
           </Col>
 
-          <ProjectUnitFields readOnly />
           <Col {...colProps}>
             <Form.Item label="内外资" name="capitalNature" rules={[{ required: true, message: '请选择' }]}>
               <Select options={CAPITAL_NATURE_OPTIONS.map(v => ({ label: v, value: v }))} placeholder="请选择" />

@@ -1,3 +1,5 @@
+import { useClueRecord, findExtraClue, assignClue, returnClue, canTransferClue } from '../store/clueRecords'
+import { clueFields, reporterLabel } from '../store/owners'
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
@@ -61,7 +63,6 @@ export default function MouhuaDetail() {
       clueCode: CLUE_CODE_SEEDS[idx % CLUE_CODE_SEEDS.length],
       reporter: ['陈昊', '刘洋', '张明', '沈悦'][idx],
       reporterOrg: ['驻长三角招商小组', '驻京津冀招商小组', '驻粤港澳大湾区招商小组', '驻长三角招商小组'][idx],
-      projectStatus: '跟进中',
       projectName: item['项目名称'] || '-',
       sourceArea: item['来源地'] || '-',
       industryCategory: item['产业类别'] || '-',
@@ -78,9 +79,11 @@ export default function MouhuaDetail() {
       chainType965: item['对应"965"产业链类别'] || '-',
       _formValues: mockFormValues[idx],
     }))
-    return base.find(p => p.key === id) || base[0]
+    return findExtraClue('zhuwai', id) || base.find(p => p.key === id) || base[0]
   })
 
+  const [clueState, setClueState] = useClueRecord('zhuwai', project.key)
+  const status = clueState?.status || '待分派'
   const [editModalVisible, setEditModalVisible] = useState(false)
   const [transferModalVisible, setTransferModalVisible] = useState(false)
   const [editLoading, setEditLoading] = useState(false)
@@ -190,6 +193,7 @@ export default function MouhuaDetail() {
     })
   }
   const handleTransferOk = () => {
+    setClueState(prev => ({ ...prev, converted: true }))
     // 写入系统事件：线索转在谈（进展信息全部带入在谈项目）
     setProgressList(prev => [
       {
@@ -269,18 +273,19 @@ export default function MouhuaDetail() {
   const handleDistributeOk = async () => {
     try {
       const values = await distributeForm.validateFields()
+      const assignment = assignClue(values, new Date().toISOString())
       // 写入系统动作流水：分派
       setProgressList(prev => [
         {
           id: `sys-assign-${Date.now()}`,
           type: PROGRESS_TYPE.SYSTEM,
           content: `分派至 ${values.lead} 跟进${values.remark ? `：${values.remark}` : ''}`,
-          reporter: CURRENT_USER,
+          reporter: assignment.assigner,
           updateTime: new Date().toISOString(),
         },
         ...prev,
       ])
-      setProject(prev => ({ ...prev, projectStatus: '跟进中' }))
+      setClueState(assignment)
       setDistributeVisible(false)
       message.success(`已分派至 ${values.lead}，线索进入跟进中`)
     } catch (e) {
@@ -307,7 +312,7 @@ export default function MouhuaDetail() {
           },
           ...prev,
         ])
-        setProject(prev => ({ ...prev, projectStatus: '待分派' }))
+        setClueState(null)
         message.success('已撤回分派，线索回待分派，可再次分派')
       },
     })
@@ -327,7 +332,7 @@ export default function MouhuaDetail() {
         },
         ...prev,
       ])
-      setProject(prev => ({ ...prev, projectStatus: '待分派' }))
+      setClueState(returnClue)
       setReturnVisible(false)
       message.success('线索已退回至分派人，分派人可再次分派')
     } catch (e) {
@@ -349,7 +354,7 @@ export default function MouhuaDetail() {
         },
         ...prev,
       ])
-      setProject(prev => ({ ...prev, projectStatus: '无效' }))
+      setClueState(prev => ({ ...prev, status: '无效' }))
       setInvalidVisible(false)
       message.success('线索已标记无效，进入无效池只读归档')
     } catch (e) {
@@ -372,7 +377,7 @@ export default function MouhuaDetail() {
               返回
             </Button>
             <span style={{ fontSize: 18, fontWeight: 600 }}>{project.projectName}</span>
-            <Tag color="blue" style={{ background: COLORS.primaryLight, color: COLORS.primary, border: `1px solid ${COLORS.primaryBorder}`, margin: 0 }}>{project.projectStatus}</Tag>
+            <Tag color="blue" style={{ background: COLORS.primaryLight, color: COLORS.primary, border: `1px solid ${COLORS.primaryBorder}`, margin: 0 }}>{status}</Tag>
           </div>
           <Space size={8}>
             <Button type="primary" icon={<SendOutlined />} onClick={() => { distributeForm.resetFields(); setDistributeVisible(true) }}>
@@ -384,15 +389,19 @@ export default function MouhuaDetail() {
             <Button icon={<EditOutlined />} onClick={handleEditBasic}>
               编辑
             </Button>
-            <Button icon={<ExportOutlined />} onClick={handleToZaitan}>
-              转在谈
-            </Button>
+            {canTransferClue(clueState) && (
+              <Button icon={<ExportOutlined />} onClick={handleToZaitan}>
+                转在谈
+              </Button>
+            )}
             {/* 更多：撤回 / 退回 / 标记无效（demo 恒显演示；真实系统按角色与状态显示，不提供物理删除） */}
             <Dropdown
               menu={{
                 items: [
-                  { key: 'withdraw', icon: <UndoOutlined />, label: '撤回分派' },
-                  { key: 'return', icon: <RollbackOutlined />, label: '退回' },
+                  ...(status === '跟进中' ? [
+                    { key: 'withdraw', icon: <UndoOutlined />, label: '撤回分派' },
+                    { key: 'return', icon: <RollbackOutlined />, label: '退回' },
+                  ] : []),
                   { key: 'invalidate', icon: <StopOutlined />, label: '标记无效' },
                 ],
                 onClick: (e) => {
@@ -430,8 +439,8 @@ export default function MouhuaDetail() {
                     <Descriptions.Item label="来源地">{project.sourceArea}</Descriptions.Item>
                     <Descriptions.Item label="产业类别">{project.industryCategory}</Descriptions.Item>
                     <Descriptions.Item label="行业类别">{project.industryType}</Descriptions.Item>
-                    <Descriptions.Item label="申报人">{project.reporter}</Descriptions.Item>
-                    <Descriptions.Item label="申报单位">{project.reporterOrg || '-'}</Descriptions.Item>
+                    <Descriptions.Item label="申报人">{reporterLabel(project)}</Descriptions.Item>
+                    <Descriptions.Item label="当前责任人">{clueFields(clueState?.owner).currentOwner || '—'}</Descriptions.Item>
                     <Descriptions.Item label="申报时间">{project.reportTime}</Descriptions.Item>
                     <Descriptions.Item label="项目简介" span={2}>
                       <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{project.projectDesc}</div>
@@ -527,7 +536,7 @@ export default function MouhuaDetail() {
         open={transferModalVisible}
         onCancel={() => setTransferModalVisible(false)}
         onOk={handleTransferOk}
-        projectData={project}
+        projectData={{ ...project, clueState, ...clueFields(clueState?.owner) }}
         codeLabel="线索编码"
         codeValue={project.clueCode}
       />

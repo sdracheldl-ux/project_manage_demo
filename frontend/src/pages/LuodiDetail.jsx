@@ -1,6 +1,7 @@
+import { projectOwners } from '../store/owners'
 import { landingRow, saveLanding } from '../store/policies'
 import { PolicyTags } from '../components/LandingPolicyFields'
-import { archiveUnits, landedRows } from '../store/projectUnits'
+import { landedRows, archivedCoUnits } from '../store/projectUnits'
 import { useState, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
@@ -16,7 +17,7 @@ import ProgressTimeline from '../components/ProgressTimeline'
 import ProgressSummaryModal from '../components/ProgressSummaryModal'
 import { useViewRole, transferStore } from '../store/viewStore'
 import { findUnitByKey } from '../constants/assignConfig'
-import { normalizeResponsibleUnits, CITY_CODE_SEEDS } from '../constants/projectEnums'
+import { CITY_CODE_SEEDS } from '../constants/projectEnums'
 import {
   COLORS,
   sectionTitleStyle,
@@ -44,16 +45,6 @@ function formatDate(d) {
 }
 
 // 详情展示全部单位
-const renderUnits = (v) => {
-  const list = normalizeResponsibleUnits(v)
-  if (list.length === 0) return emptyTag('')
-  const unitTagStyle = { background: '#e6f4ff', color: '#1677ff', border: '1px solid #91caff', margin: 0 }
-  return (
-    <Space size={4} wrap>
-      {list.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
-    </Space>
-  )
-}
 
 export default function LuodiDetail() {
   const { id } = useParams()
@@ -68,7 +59,8 @@ export default function LuodiDetail() {
     return {
       key: String(item.id || id),
       _raw: item,
-      ...archiveUnits(item, rowIdx),
+      ...projectOwners(item),
+      coUnits: archivedCoUnits(item),
       projectCode: item['编号'] || '-',
       cityProjectCode: item['市级项目编码'] || CITY_CODE_SEEDS[rowIdx % CITY_CODE_SEEDS.length],
       projectName: item['项目名称'] || '-',
@@ -229,7 +221,8 @@ export default function LuodiDetail() {
     return assignList.filter(a => a.toDeptKey === myDeptKey)
   }, [assignList, isSponsor, myDeptKey])
 
-  const hasAccess = isSponsor || assignList.some(a => a.toDeptKey === myDeptKey)
+  const canManage = isSponsor || (project.transferred && project.ownerUnits.includes(role.deptName))
+  const hasAccess = canManage || assignList.some(a => a.toDeptKey === myDeptKey)
 
   const handleBack = () => navigate('/project/luodi')
 
@@ -272,7 +265,7 @@ export default function LuodiDetail() {
             </Button>
             <span style={{ fontSize: 18, fontWeight: 600 }}>{project.projectName}</span>
             <Tag color="success" style={{ margin: 0 }}>已落地</Tag>
-            {!isSponsor && (
+            {!canManage && (
               <Tag color="orange" style={{ fontSize: 12, padding: '4px 10px' }}>
                 当前为接收方视角，仅可查看项目信息
               </Tag>
@@ -280,7 +273,7 @@ export default function LuodiDetail() {
           </div>
           <Space size={8}>
             <Button className="ai-grad-btn" icon={<RobotOutlined />} onClick={() => setAiVisible(true)}>AI 月度摘要</Button>
-            {isSponsor && (
+            {canManage && (
               <Button type="primary" icon={<EditOutlined />} onClick={() => setEditModalVisible(true)}>编辑</Button>
             )}
           </Space>
@@ -299,8 +292,8 @@ export default function LuodiDetail() {
                 <div style={sectionTitleStyle}>项目基础信息</div>
                 <Descriptions {...baseDescriptionsProps} style={{ marginBottom: 24 }}>
                   <Descriptions.Item label="项目名称" span={2}>{emptyTag(project.projectName)}</Descriptions.Item>
-                  <Descriptions.Item label="牵头单位">{renderUnits(project.leadUnit)}</Descriptions.Item>
-                  <Descriptions.Item label="协同单位" span={2}>{renderUnits(project.coUnits)}</Descriptions.Item>
+                  <Descriptions.Item label="当前责任人" span={3}>{project.ownerNames?.join('、') || '-'}</Descriptions.Item>
+                  <Descriptions.Item label="协同单位" span={3}>{project.coUnits?.join('、') || '-'}</Descriptions.Item>
                   <Descriptions.Item label="区级项目编码">{emptyTag(project.projectCode)}</Descriptions.Item>
                   <Descriptions.Item label="市级项目编码">{emptyTag(project.cityProjectCode)}</Descriptions.Item>
                   <Descriptions.Item label="内外资">{emptyTag(project.capitalNature)}</Descriptions.Item>
@@ -523,7 +516,7 @@ export default function LuodiDetail() {
         feedbacks={assignList.flatMap((a) =>
           (a.feedbacks || []).map((fb) => ({ unit: a.toDeptName, time: fb.time, content: fb.content })),
         )}
-        transfer={transferStore.getTransferByProject(project.key)}
+        transfer={transferStore.getTransferByProject(project.key, 'luodi')}
         intro={project.projectDesc}
         investAmount={project.investAmount}
         industryCategory={project.industryCategory}

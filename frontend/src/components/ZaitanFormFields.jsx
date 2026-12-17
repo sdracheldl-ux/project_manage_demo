@@ -128,10 +128,9 @@ export default function ZaitanFormFields({ form, codeLabel = '区级项目编码
 
         <Col {...colProps}>
           <Form.Item label="计划投资总额" name="investAmount" rules={[{ required: true, message: '请输入投资金额' }]}>
-            <InputNumber style={{ width: '100%' }} placeholder="请输入" min={0} precision={2} addonAfter="亿元" />
+            <InputNumber rootClassName="investment-amount-group" style={{ width: '100%' }} placeholder="请输入" min={0} precision={2} addonAfter="亿元" />
           </Form.Item>
         </Col>
-        <ProjectUnitFields />
 
         <Col {...colProps}>
           <Form.Item label="企业类别" name="enterpriseCategory">
@@ -161,12 +160,15 @@ export default function ZaitanFormFields({ form, codeLabel = '区级项目编码
           </Form.Item>
         </Col>
 
+      </Row>
+      <Row gutter={24}>
         <Col {...colProps}>
           <Form.Item label="楚商类型" name="chushangType">
             <Select placeholder="请选择" allowClear options={CHUSHANG_TYPE_OPTIONS.map(v => ({ label: v, value: v }))} />
           </Form.Item>
         </Col>
 
+        <ProjectUnitFields halfWidth />
         <Col span={24}>
           <Form.Item label="项目简介" name="projectDescription" labelCol={{ span: 4 }} wrapperCol={{ span: 20 }} rules={[{ required: true, message: '请输入项目简介' }]}>
             <TextArea rows={3} placeholder="请输入项目简介" maxLength={999} showCount />

@@ -1,3 +1,4 @@
+import FilterBar from '../../components/FilterBar'
 import { usePolicies } from '../../store/policies'
 import { useState, useMemo } from 'react'
 import {
@@ -107,38 +108,34 @@ export default function Log() {
 
   return (
     <div className="page-container">
-      <div className="filter-bar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <Select
-            style={{ width: 160 }}
-            placeholder="操作人"
-            value={operator}
-            onChange={(v) => { setOperator(v); setPagination(p => ({ ...p, current: 1 })) }}
-            options={operatorOptions}
-          />
-          <Select
-            style={{ width: 140 }}
-            placeholder="操作类型"
-            value={opType}
-            onChange={(v) => { setOpType(v); setPagination(p => ({ ...p, current: 1 })) }}
-            options={OPERATION_TYPES}
-          />
-          <RangePicker
-            style={{ width: 280 }}
-            value={dateRange}
-            onChange={(v) => { setDateRange(v); setPagination(p => ({ ...p, current: 1 })) }}
-          />
-          <Button type="primary" icon={<SearchOutlined />}>
-            搜索
-          </Button>
-          <Button icon={<ReloadOutlined />} onClick={handleReset}>
-            重置
-          </Button>
-          <Button icon={<ExportOutlined />}>
-            导出
-          </Button>
-        </div>
-      </div>
+      <FilterBar actions={<>
+        <Button type="primary" icon={<SearchOutlined />}>
+          搜索
+        </Button>
+        <Button icon={<ReloadOutlined />} onClick={handleReset}>
+          重置
+        </Button>
+        <Button icon={<ExportOutlined />}>
+          导出
+        </Button>
+      </>}>
+        <Select
+          placeholder="操作人"
+          value={operator}
+          onChange={(v) => { setOperator(v); setPagination(p => ({ ...p, current: 1 })) }}
+          options={operatorOptions}
+        />
+        <Select
+          placeholder="操作类型"
+          value={opType}
+          onChange={(v) => { setOpType(v); setPagination(p => ({ ...p, current: 1 })) }}
+          options={OPERATION_TYPES}
+        />
+        <RangePicker
+          value={dateRange}
+          onChange={(v) => { setDateRange(v); setPagination(p => ({ ...p, current: 1 })) }}
+        />
+      </FilterBar>
 
       <div className="table-card">
         <div className="table-toolbar">

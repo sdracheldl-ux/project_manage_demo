@@ -1,4 +1,6 @@
-import { useState, useMemo, useRef, useEffect } from 'react'
+import { useClueRecords, useExtraClues, assignClue, returnClue, canTransferClue } from '../store/clueRecords'
+import { clueFields, reporterLabel, ownerFilter, reporterFilter, reporterUnit } from '../store/owners'
+import { useState, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Tag, Tooltip, Space, Divider, Modal, Form, Input, InputNumber, Select, Cascader, Row, Col, message, Dropdown, Button, Upload, Spin } from 'antd'
 import { EyeOutlined, EditOutlined, MoreOutlined, SendOutlined, UndoOutlined, DownloadOutlined, CheckCircleFilled, InboxOutlined, RollbackOutlined, StopOutlined } from '@ant-design/icons'
@@ -518,24 +520,16 @@ export default function Mouhua() {
   const [addModalVisible, setAddModalVisible] = useState(false)
   const [addLoading, setAddLoading] = useState(false)
   const [form] = Form.useForm()
-  const [extraDataList, setExtraDataList] = useState([])
+  const [extraDataList, setExtraDataList] = useExtraClues('zhuwai')
   const [transferModalVisible, setTransferModalVisible] = useState(false)
   const [currentTransferProject, setCurrentTransferProject] = useState(null)
-  const [transferredKeys, setTransferredKeys] = useState([])
   // ===== 线索状态机（待分派/跟进中/无效；已转化移出列表）+ 分派 =====
   const [distributeVisible, setDistributeVisible] = useState(false)
   const [distributeTarget, setDistributeTarget] = useState(null)
   const [distributeForm] = Form.useForm()
   // clueStateMap：跟进中/无效线索的状态记录（无记录 = 待分派，负责人显示 --）
-  const [clueStateMap, setClueStateMap] = useState({
-    // mock 预设：第 1、3 条跟进中，第 4 条无效（归档前承接对象保留展示）
-    'zhuwai-1': { status: '跟进中', owner: '半导体组·容伟', time: '2026-11-05 10:30', remark: '重点项目，请优先跟进' },
-    'zhuwai-3': { status: '跟进中', owner: '生命健康组·黄琳', time: '2026-11-08 14:20', remark: '' },
-    'zhuwai-4': { status: '无效', owner: '化合物半导体组·周玲玲', time: '2026-11-02 09:10', reason: '企业明确表示近期无投资计划' },
-  })
-  // columns useMemo([]) 闭包内读取最新状态用（避免 state 闭包过期）
-  const clueStateMapRef = useRef(clueStateMap)
-  useEffect(() => { clueStateMapRef.current = clueStateMap }, [clueStateMap])
+  const [clueStateMap, setClueStateMap] = useClueRecords('zhuwai')
+  const transferredCount = Object.values(clueStateMap).filter(row => row?.converted).length
   // ===== 撤回（分派人发起，可填备注）=====
   const [withdrawVisible, setWithdrawVisible] = useState(false)
   const [withdrawTarget, setWithdrawTarget] = useState(null)
@@ -595,24 +589,25 @@ export default function Mouhua() {
       _formValues: mockFormValues[idx],
     }))
     return [...base, ...extraDataList]
-      .filter(item => !transferredKeys.includes(item.key))
+      .filter(item => !clueStateMap[item.key]?.converted)
       .map(item => {
         const st = clueStateMap[item.key]
         return {
           ...item,
-          reporterOrg: item.reporterOrg, // 申报单位 = 申报人所属驻外小组（独立字段）
+          clueState: st || null,
           clueStatus: st?.status || '待分派',
-          currentOwner: st?.owner || '',
+          reporterUnit: reporterUnit(item.reporterOrg),
+          ...clueFields(st?.owner),
           assignedTime: st?.time || '',
         }
       })
-  }, [extraDataList, transferredKeys, clueStateMap])
+  }, [extraDataList, clueStateMap])
 
   // ===== 板块概述（实时统计）：数字口径与顶部统计卡完全一致 =====
   const summary = useMemo(() => {
     const total = STAT_BASE.total + dataList.length // 累计线索：同「累计线索」卡片
     const week = STAT_BASE.week + extraDataList.length // 本周新增：同「本周新增」卡片
-    const zaitan = STAT_BASE.zaitan + transferredKeys.length // 转在谈：同「转在谈」卡片
+    const zaitan = STAT_BASE.zaitan + transferredCount // 转在谈：同「转在谈」卡片
     const investSum = dataList.reduce((s, r) => s + (Number(r.investAmount) || 0), 0)
     // 来源地计数（sourceArea 为「省-市」或「省 / 市」，取省级名称）
     const byRegion = {}
@@ -648,8 +643,7 @@ export default function Mouhua() {
   const columns = useMemo(() => [
     { key: 'index', title: '序号', dataIndex: 'index', width: 55, align: 'center', fixed: 'left', required: true },
     { key: 'clueCode', title: '线索编码', dataIndex: 'clueCode', width: 140, align: 'center' },
-    { key: 'reporter', title: '申报人', dataIndex: 'reporter', width: 120, align: 'center', fixed: 'left', ellipsis: true },
-    { key: 'reporterOrg', title: '申报单位', dataIndex: 'reporterOrg', width: 150, align: 'center', ellipsis: true },
+    { key: 'reporter', title: '申报人', dataIndex: 'reporter', width: 195, render: (_, r) => reporterLabel(r) },
     { key: 'projectName', title: '项目名称', dataIndex: 'projectName', width: 220, ellipsis: true, required: true,
       render: (v, record) => (
         <Tooltip title={v}>
@@ -668,7 +662,7 @@ export default function Mouhua() {
         <Tag style={{ margin: 0 }} color={CLUE_STATUS_TAG_COLOR[v] || 'default'}>{v}</Tag>
       ),
     },
-    { key: 'currentOwner', title: '当前负责人', dataIndex: 'currentOwner', width: 150, align: 'center',
+    { key: 'currentOwner', title: '当前责任人', dataIndex: 'currentOwner', width: 235,
       render: (v, record) => v ? (
         <Tooltip title={`${record.assignedTime || ''}${record.assignedTime ? ' 分派' : ''}`}>
           <span>{v}</span>
@@ -676,10 +670,9 @@ export default function Mouhua() {
       ) : <span style={{ color: '#bfbfbf' }}>--</span>,
     },
     { key: 'reportTime', title: '申报时间', dataIndex: 'reportTime', width: 120, align: 'center' },
-    { key: 'action', title: '操作', dataIndex: 'action', width: 200, fixed: 'right', align: 'center', required: true,
+    { key: 'action', title: '操作', dataIndex: 'action', width: 200, fixed: 'right', align: 'left', required: true,
       render: (_, record) => {
-        const status = clueStateMapRef.current[record.key]?.status || '待分派'
-        const st = clueStateMapRef.current[record.key]
+        const { clueStatus: status, clueState: st } = record
         // 无效：只读归档，仅可查看详情
         if (status === '无效') {
           return (
@@ -692,9 +685,11 @@ export default function Mouhua() {
           ...(status === '跟进中' ? [
             { key: 'return', icon: <RollbackOutlined />, label: '退回' },
             { key: 'invalidate', icon: <StopOutlined />, label: '标记无效' },
-            { type: 'divider' },
           ] : []),
-          { key: 'transfer', icon: <EditOutlined />, label: '转在谈' },
+          ...(canTransferClue(st) ? [
+            { type: 'divider' },
+            { key: 'transfer', icon: <EditOutlined />, label: '转在谈' },
+          ] : []),
         ]
         const handleMoreClick = (e) => {
           if (e.key === 'transfer') {
@@ -734,26 +729,23 @@ export default function Mouhua() {
                 <SendOutlined /> 分派
               </span>
             )}
-            <Dropdown menu={{ items: moreMenuItems, onClick: handleMoreClick }} trigger={['click']}>
-              <span style={actionLinkStyle} onClick={(e) => e.preventDefault()}>
-                <MoreOutlined />
-              </span>
-            </Dropdown>
+            {moreMenuItems.length > 0 && (
+              <Dropdown menu={{ items: moreMenuItems, onClick: handleMoreClick }} trigger={['click']}>
+                <span style={actionLinkStyle} onClick={(e) => e.preventDefault()}>
+                  <MoreOutlined />
+                </span>
+              </Dropdown>
+            )}
           </Space>
         )
       }
     },
   ], [])
 
-  // 主筛选行附加筛选项：主行放不下时收进展开区（expanded: true 渲染在展开/收起区域）
   const topFilters = [
-    { key: 'reporterOrg', dataIndex: 'reporterOrg', label: '申报单位', width: 170, expanded: true,
-      options: [
-        { label: '驻长三角招商小组', value: '驻长三角招商小组' },
-        { label: '驻京津冀招商小组', value: '驻京津冀招商小组' },
-        { label: '驻粤港澳大湾区招商小组', value: '驻粤港澳大湾区招商小组' },
-      ] },
-    { key: 'clueStatus', dataIndex: 'clueStatus', label: '线索状态', width: 140, expanded: true,
+    ownerFilter,
+    reporterFilter,
+    { key: 'clueStatus', dataIndex: 'clueStatus', label: '线索状态',
       options: [{ label: '待分派', value: '待分派' }, { label: '跟进中', value: '跟进中' }, { label: '无效', value: '无效' }] },
   ]
 
@@ -770,7 +762,7 @@ export default function Mouhua() {
       const time = new Date().toLocaleString('zh-CN', { hour12: false }).slice(0, 16).replace('/', '-').replace('/', '-')
       setClueStateMap(prev => ({
         ...prev,
-        [distributeTarget.key]: { status: '跟进中', owner: values.lead, time, remark: values.remark || '' },
+        [distributeTarget.key]: assignClue(values, time),
       }))
       setDistributeVisible(false)
       message.success(`已分派至 ${values.lead}，线索进入跟进中`)
@@ -799,11 +791,7 @@ export default function Mouhua() {
   const handleReturnOk = async () => {
     try {
       const values = await returnForm.validateFields()
-      setClueStateMap(prev => {
-        const next = { ...prev }
-        delete next[returnTarget.key]
-        return next
-      })
+      setClueStateMap(prev => ({ ...prev, [returnTarget.key]: returnClue(prev[returnTarget.key]) }))
       setReturnVisible(false)
       message.success('线索已退回至分派人，分派人可再次分派')
     } catch (e) {
@@ -877,7 +865,7 @@ export default function Mouhua() {
 
   const handleTransferOk = () => {
     if (currentTransferProject) {
-      setTransferredKeys(prev => [...prev, currentTransferProject.key])
+      setClueStateMap(prev => ({ ...prev, [currentTransferProject.key]: { ...prev[currentTransferProject.key], converted: true } }))
     }
     setTransferModalVisible(false)
     setCurrentTransferProject(null)
@@ -940,13 +928,13 @@ export default function Mouhua() {
 
   // 顶部统计卡片（转化漏斗：基数 + 会话操作实时联动），渲染在筛选栏与列表之间
   // 已分派 = 当前跟进中 + 无效（被分派过）+ 会话内转出数
-  const distributedCount = STAT_BASE.distributed + dataList.filter(i => i.clueStatus !== '待分派').length + transferredKeys.length
+  const distributedCount = STAT_BASE.distributed + dataList.filter(i => i.clueStatus !== '待分派').length + transferredCount
   // 卡片配色沿用统计看板：线索类蓝色、签约绿色、落地橙色
   const statItems = [
     { label: '本周新增', value: STAT_BASE.week + extraDataList.length, unit: '条', color: '#1677ff' },
     { label: '累计线索', value: STAT_BASE.total + dataList.length, unit: '条', color: '#1677ff' },
     { label: '已分派', value: distributedCount, unit: '条', color: '#1677ff' },
-    { label: '当前在谈', value: STAT_BASE.zaitan + transferredKeys.length, unit: '个', color: '#1677ff' },
+    { label: '当前在谈', value: STAT_BASE.zaitan + transferredCount, unit: '个', color: '#1677ff' },
     { label: '签约', value: STAT_BASE.qianyue, unit: '个', sub: `金额 ${STAT_BASE.qianyueAmount} 亿元`, color: '#52c41a' },
     { label: '落地', value: STAT_BASE.luodi, unit: '个', sub: `金额 ${STAT_BASE.luodiAmount} 亿元`, color: '#faad14' },
   ]
@@ -1044,7 +1032,7 @@ export default function Mouhua() {
             </Col>
             <Col span={12}>
               <Form.Item label="计划投资总额(亿元)" name="investAmount" rules={[{ required: true, message: '请输入计划投资总额' }, { type: 'number', min: 0.01, message: '计划投资总额需大于0' }]}>
-                <InputNumber style={{ width: '100%' }} placeholder="请输入" min={0} precision={2} addonAfter="亿元" />
+                <InputNumber rootClassName="investment-amount-group" style={{ width: '100%' }} placeholder="请输入" min={0} precision={2} addonAfter="亿元" />
               </Form.Item>
             </Col>
             <Col span={24}>

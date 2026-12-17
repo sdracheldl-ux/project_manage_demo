@@ -1,5 +1,6 @@
-import { plans, movedPlans, planUnits, unitFields } from '../store/projectUnits'
 import ProjectUnitFields from '../components/ProjectUnitFields'
+import { ownerFilter, creatorOwner, ownerFields } from '../store/owners'
+import { plans, movedPlans, planUnits } from '../store/projectUnits'
 import { useState, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Tag, Tooltip, Space, Divider, Modal, Form, Input, InputNumber, Select, Cascader, Row, Col, message, Dropdown, Alert, Button } from 'antd'
@@ -12,27 +13,13 @@ import ImportModal from '../components/ImportModal'
 import mockData from '../mock/data.json'
 import { checkDuplicates, buildMouhuaZaitanLib } from '../utils/duplicateCheck'
 import { useImported } from '../store/viewStore'
-import { LEAD_UNIT_SELECT_GROUPS, LEAD_UNIT_OPTIONS, normalizeResponsibleUnits, generateDistrictCode, DISTRICT_CODE_SEEDS } from '../constants/projectEnums'
+import { generateDistrictCode, DISTRICT_CODE_SEEDS } from '../constants/projectEnums'
 
 const { TextArea } = Input
 const { Option } = Select
 
 const actionLinkStyle = { color: '#1677ff', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 14, cursor: 'pointer' }
 
-const unitTagStyle = { background: '#e6f4ff', color: '#1677ff', border: '1px solid #91caff', borderRadius: 4, marginInlineEnd: 6 }
-
-// 责任单位渲染：空显示 '-'；每项浅蓝 Tag，最多 3 个，超出用 +N 收起
-function renderUnits(v) {
-  const list = normalizeResponsibleUnits(v)
-  if (list.length === 0) return '-'
-  const shown = list.slice(0, 3)
-  return (
-    <span>
-      {shown.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
-      {list.length > 3 && <Tag style={unitTagStyle}>+{list.length - 3}</Tag>}
-    </span>
-  )
-}
 
 const MOUHUA_TYPES = ['产业招商', '产业链配套', '平台招商', '以商招商']
 const MOUHUA_SOURCES = ['区级自主谋划', '市级交办', '企业主动对接', '校友资源', '楚商资源']
@@ -494,7 +481,7 @@ export default function Mouhua() {
   const [addLoading, setAddLoading] = useState(false)
   const [form] = Form.useForm()
   const [progressForm] = Form.useForm()
-  const [extraDataList, setExtraDataList] = useState(() => [...plans.values()])
+  const [extraDataList, setExtraDataList] = useState(() => [...plans.values()].filter(row => row.key.startsWith('mouhua-new-')))
   const [progressModalVisible, setProgressModalVisible] = useState(false)
   const [progressLoading, setProgressLoading] = useState(false)
   const [transferModalVisible, setTransferModalVisible] = useState(false)
@@ -532,6 +519,7 @@ export default function Mouhua() {
       index: idx + 1,
       districtProjectCode: item['区级项目编码'] || DISTRICT_CODE_SEEDS[idx % DISTRICT_CODE_SEEDS.length],
       reporter: item['申报人'] || '-',
+      '区投促局责任人': item['区投促局责任人'],
       projectStatus: '谋划中',
       projectName: item['项目名称'] || '-',
       sourceArea: item['来源地'] || '-',
@@ -540,7 +528,6 @@ export default function Mouhua() {
       projectDesc: item['项目简介'] || '-',
       investorEntity: item['投资主体'] || '-',
       investAmount: item['投资金额（亿元）'] || mockFormValues[idx].investAmount,
-      leadUnit: LEAD_UNIT_OPTIONS[idx % LEAD_UNIT_OPTIONS.length], coUnits: [],
       enterpriseNature: item['企业性质'] || '-',
       mouhuaType: MOUHUA_TYPES[idx % MOUHUA_TYPES.length],
       mouhuaSource: MOUHUA_SOURCES[idx % MOUHUA_SOURCES.length],
@@ -564,7 +551,6 @@ export default function Mouhua() {
         projectDesc: p['项目简介'] || '-',
         investorEntity: p['投资主体'] || '-',
         investAmount: p['投资金额（亿元）'] ?? p['投资金额(亿元)'] ?? '-',
-        coUnits: [],
         enterpriseNature: p['企业性质'] || '-',
         mouhuaType: '-',
         mouhuaSource: '批量导入',
@@ -573,7 +559,7 @@ export default function Mouhua() {
         projectCategory: '-',
       }))
       : []
-    return [...base, ...importedRows, ...extraDataList].filter(item => !movedPlans.has(item.key) && !transferredKeys.includes(item.key)).map(row => ({ ...row, ...planUnits(row) }))
+    return [...base, ...importedRows, ...extraDataList].filter(item => !movedPlans.has(item.key) && !transferredKeys.includes(item.key)).map(row => plans.get(row.key) ?? row).map(row => ({ ...row, ...planUnits(row) }))
   }, [extraDataList, transferredKeys, imported])
 
   // ===== 板块概述（实时统计）：让用户一眼掌握谋划库核心信息 =====
@@ -616,7 +602,7 @@ export default function Mouhua() {
   const columns = useMemo(() => [
     { key: 'index', title: '序号', dataIndex: 'index', width: 55, align: 'center', fixed: 'left', required: true },
     { key: 'districtProjectCode', title: '区级项目编码', dataIndex: 'districtProjectCode', width: 130, align: 'center' },
-    { key: 'reporter', title: '申报人', dataIndex: 'reporter', width: 120, align: 'left', fixed: 'left', ellipsis: true },
+    { key: 'reporter', title: '申报人', dataIndex: 'reporter', width: 176, align: 'left', fixed: 'left', ellipsis: true },
     { key: 'projectName', title: '项目名称', dataIndex: 'projectName', width: 220, ellipsis: true, required: true,
       render: (v, record) => (
         <Tooltip title={v}>
@@ -624,15 +610,13 @@ export default function Mouhua() {
         </Tooltip>
       )
     },
+    { key: 'ownerNames', title: '当前责任人', dataIndex: 'ownerNames', width: 245, align: 'left', render: v => v?.join('、') || '-' },
+    { key: 'coUnits', title: '协同单位', dataIndex: 'coUnits', width: 220, render: v => v?.join('、') || '-' },
     { key: 'industryCategory', title: '产业类别', dataIndex: 'industryCategory', width: 80, align: 'center' },
     { key: 'industryType', title: '行业类别', dataIndex: 'industryType', width: 180, ellipsis: true },
     { key: 'sourceArea', title: '来源地', dataIndex: 'sourceArea', width: 120, ellipsis: true },
     { key: 'investAmount', title: '计划投资总额(亿元)', dataIndex: 'investAmount', width: 140, align: 'right', sorter: true,
       render: (v) => <span style={{ fontWeight: 600 }}>{Number(v).toFixed(2)}</span>
-    },
-    { key: 'leadUnit', title: '牵头单位', dataIndex: 'leadUnit', width: 160, render: v => renderUnits(v) },
-    { key: 'coUnits', title: '协同单位', dataIndex: 'coUnits', width: 220, ellipsis: true,
-      render: (v) => renderUnits(v)
     },
     { key: 'reportTime', title: '申报时间', dataIndex: 'reportTime', width: 120, align: 'center' },
     { key: 'action', title: '操作', dataIndex: 'action', width: 260, fixed: 'right', align: 'center', required: true,
@@ -682,7 +666,7 @@ export default function Mouhua() {
   ], [])
 
   const extraFilters = [
-    { key: 'leadUnit', dataIndex: 'leadUnit', label: '牵头单位', type: 'select', multiple: true, options: LEAD_UNIT_SELECT_GROUPS },
+    ownerFilter,
   ]
 
   const handleAdd = () => {
@@ -734,7 +718,7 @@ export default function Mouhua() {
         key: `mouhua-new-${Date.now()}`,
         index: dataList.length + 1,
         districtProjectCode,
-        reporter: '投促局管理员',
+        reporter: [creatorOwner().unit, creatorOwner().name].join(' '),
         projectStatus: '谋划中',
         projectName: values.projectName,
         sourceArea: sourceLabel,
@@ -742,7 +726,8 @@ export default function Mouhua() {
         industryType: industryLabel,
         projectDesc: values.projectDescription,
         investAmount: values.investAmount,
-        ...unitFields(values),
+        ...ownerFields([creatorOwner()]),
+        coUnits: values.coUnits ?? [],
         enterpriseNature: '-',
         mouhuaSource: '区级自主谋划',
         reportTime: timeStr,
@@ -773,7 +758,7 @@ export default function Mouhua() {
         investAmount: values.investAmount,
         industryCategory: values.industryType || '',
         industryType: values.industryCategory ? values.industryCategory.join(' / ') : '',
-        reporter: '投促局管理员',
+        reporter: [creatorOwner().unit, creatorOwner().name].join(' '),
         reportTime: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
       }, buildMouhuaZaitanLib(dataList))
       const strongHits = hits.filter(h => h.level !== 'L4')
@@ -919,7 +904,7 @@ export default function Mouhua() {
             </Col>
             <Col span={12}>
               <Form.Item label="计划投资总额(亿元)" name="investAmount" rules={[{ required: true, message: '请输入计划投资总额' }, { type: 'number', min: 0.01, message: '计划投资总额需大于0' }]}>
-                <InputNumber style={{ width: '100%' }} placeholder="请输入" min={0} precision={2} addonAfter="亿元" />
+                <InputNumber rootClassName="investment-amount-group" style={{ width: '100%' }} placeholder="请输入" min={0} precision={2} addonAfter="亿元" />
               </Form.Item>
             </Col>
             <ProjectUnitFields />

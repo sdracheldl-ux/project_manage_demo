@@ -1,3 +1,4 @@
+import FilterBar from '../../components/FilterBar'
 import { useState, useMemo } from 'react'
 import {
   Table,
@@ -136,28 +137,25 @@ export default function Account() {
 
   return (
     <div className="page-container">
-      <div className="filter-bar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <Input
-            style={{ width: 240 }}
-            placeholder="搜索用户名/姓名"
-            prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
-            value={searchText}
-            onChange={(e) => { setSearchText(e.target.value); setPagination(p => ({ ...p, current: 1 })) }}
-            allowClear
-          />
-          <Select
-            style={{ width: 160 }}
-            placeholder="筛选角色"
-            value={roleFilter}
-            onChange={(v) => { setRoleFilter(v); setPagination(p => ({ ...p, current: 1 })) }}
-            options={ROLE_FILTER_OPTIONS}
-          />
-          <Button icon={<ReloadOutlined />} onClick={handleReset}>
-            重置
-          </Button>
-        </div>
-      </div>
+      <FilterBar actions={<>
+        <Button icon={<ReloadOutlined />} onClick={handleReset}>
+          重置
+        </Button>
+      </>}>
+        <Input
+          placeholder="搜索用户名/姓名"
+          prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
+          value={searchText}
+          onChange={(e) => { setSearchText(e.target.value); setPagination(p => ({ ...p, current: 1 })) }}
+          allowClear
+        />
+        <Select
+          placeholder="筛选角色"
+          value={roleFilter}
+          onChange={(v) => { setRoleFilter(v); setPagination(p => ({ ...p, current: 1 })) }}
+          options={ROLE_FILTER_OPTIONS}
+        />
+      </FilterBar>
 
       <div className="table-card">
         <div className="table-toolbar">

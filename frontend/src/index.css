@@ -2603,3 +2603,28 @@ body {
   }
 }
 
+
+.filter-grid > * {
+  width: 100%;
+  min-width: 0;
+}
+
+.filter-grid .ant-picker-range {
+  padding-inline: 8px;
+}
+
+.filter-grid .ant-picker-range-separator {
+  padding-inline: 4px;
+}
+
+.filter-amount {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+}
+
+/* 金额与“亿元”组成的整组控件占满表单列。 */
+.ant-space-compact.investment-amount-group {
+  width: 100%;
+}

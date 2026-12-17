@@ -1,6 +1,7 @@
+import { ownerFilter, projectOwners } from '../store/owners'
 import { landingRow, usePolicies } from '../store/policies'
 import { PolicyTags } from '../components/LandingPolicyFields'
-import { archiveUnits, landedRows } from '../store/projectUnits'
+import { landedRows, archivedCoUnits } from '../store/projectUnits'
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Space, Tag, Tooltip, Divider } from 'antd'
@@ -8,7 +9,7 @@ import { EyeOutlined } from '@ant-design/icons'
 import GenericProjectList from '../components/GenericProjectList'
 import mockData from '../mock/data.json'
 import { actionLinkStyle } from '../constants/uiStyles'
-import { LEAD_UNIT_SELECT_GROUPS, normalizeResponsibleUnits, CITY_CODE_SEEDS } from '../constants/projectEnums'
+import { CITY_CODE_SEEDS } from '../constants/projectEnums'
 import AiSummaryBar, { hl } from '../components/AiSummaryBar'
 
 const emptyTag = (v) => (v && v !== '-' ? v : <span style={{ color: '#bfbfbf' }}>-</span>)
@@ -25,21 +26,6 @@ const formatDate = (val) => {
     return date.toISOString().split('T')[0]
   }
   return val
-}
-
-// 责任单位 Tag 渲染（最多3个，超出+N；空值回退 '-'）
-const renderUnits = (v) => {
-  const list = normalizeResponsibleUnits(v)
-  if (list.length === 0) return <span style={{ color: '#bfbfbf' }}>-</span>
-  const unitTagStyle = { background: '#e6f4ff', color: '#1677ff', border: '1px solid #91caff', margin: 0 }
-  const shown = list.slice(0, 3)
-  const rest = list.length - shown.length
-  return (
-    <Space size={4} wrap>
-      {shown.map(u => <Tag key={u} style={unitTagStyle}>{u}</Tag>)}
-      {rest > 0 && <Tag style={unitTagStyle}>+{rest}</Tag>}
-    </Space>
-  )
 }
 
 export default function Luodi() {
@@ -70,7 +56,8 @@ export default function Luodi() {
       policyTypes: item.policyTypes,
       benefits: item.benefits,
       specials: item.specials,
-      ...archiveUnits(item, mockData.luodi.findIndex(row => row.id === item.id)),
+      ...projectOwners(item),
+      coUnits: archivedCoUnits(item),
       _raw: item,
     }))
   }, [edits])
@@ -121,7 +108,7 @@ export default function Luodi() {
     { key: 'index', title: '序号', dataIndex: 'index', width: 55, align: 'center', fixed: 'left', required: true },
     { key: 'cityProjectCode', title: '市级项目编码', dataIndex: 'cityProjectCode', width: 145, align: 'center' },
     { key: 'districtProjectCode', title: '区级项目编码', dataIndex: 'districtProjectCode', width: 130, align: 'center' },
-    { key: 'reporter', title: '申报人', dataIndex: 'reporter', width: 90, align: 'center',
+    { key: 'reporter', title: '申报人', dataIndex: 'reporter', width: 176, align: 'center',
       render: (v) => <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{v}</div>
     },
     { key: 'projectName', title: '项目名称', dataIndex: 'projectName', width: 220, ellipsis: true, required: true,
@@ -131,6 +118,8 @@ export default function Luodi() {
         </Tooltip>
       )
     },
+    { key: 'ownerNames', title: '当前责任人', dataIndex: 'ownerNames', width: 245, align: 'center', render: v => v?.join('、') || '-' },
+    { key: 'coUnits', title: '协同单位', dataIndex: 'coUnits', width: 220, render: v => v?.join('、') || '-' },
     { key: 'capitalNature', title: '内外资', dataIndex: 'capitalNature', width: 70, align: 'center' },
     { key: 'industryCategory', title: '产业类别', dataIndex: 'industryCategory', width: 90, align: 'center' },
     { key: 'industryType', title: '行业类别', dataIndex: 'industryType', width: 160, ellipsis: true },
@@ -154,10 +143,6 @@ export default function Luodi() {
     { key: 'startDate', title: '开工/开业时间', dataIndex: 'startDate', width: 120, align: 'center' },
     { key: 'policyTypes', title: '落地政策', dataIndex: 'policyTypes', width: 255,
       render: types => <PolicyTags types={types} /> },
-    { key: 'leadUnit', title: '牵头单位', dataIndex: 'leadUnit', width: 160, render: v => renderUnits(v) },
-    { key: 'coUnits', title: '协同单位', dataIndex: 'coUnits', width: 220,
-      render: (v) => renderUnits(v)
-    },
     { key: 'reportTime', title: '申报时间', dataIndex: 'reportTime', width: 110, align: 'center',
       render: (_, r) => emptyTag(r._raw['申报时间'])
     },
@@ -182,7 +167,7 @@ export default function Luodi() {
       { label: '开业', value: '开业' },
       { label: '已开工（建安类）', value: '已开工（建安类）' },
     ]},
-    { key: 'leadUnit', dataIndex: 'leadUnit', label: '牵头单位', type: 'select', multiple: true, options: LEAD_UNIT_SELECT_GROUPS },
+    ownerFilter,
   ]
 
   return (
@@ -193,7 +178,7 @@ export default function Luodi() {
         dataList={dataList}
         columns={columns}
         filters={extraFilters}
-        hiddenFilters={['acceptStatus', 'auditStatus', 'warnStatus', 'enterpriseNature']}
+        hiddenFilters={['acceptStatus', 'auditStatus', 'warnStatus', 'enterpriseNature', 'capitalNature']}
         title="项目落地"
         canAdd={false}
         canImport={false}

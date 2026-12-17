@@ -301,17 +301,14 @@ export default function DailyClueList() {
       className: 'action-col-cell', required: true,
       render: (_, record) => {
         const { clueStatus: status, clueState: st } = record
-        // 无效：只读归档，仅可查看
-        if (status === '无效') {
-          return (
-            <span style={actionLinkStyle} onClick={() => handleViewDetail(record)}>
-              <EyeOutlined /> 查看
-            </span>
-          )
-        }
+        const detail = (
+          <span style={actionLinkStyle} onClick={() => handleViewDetail(record)}>
+            <EyeOutlined /> 详情
+          </span>
+        )
+        if (status === '无效') return detail
         const moreMenuItems = [
           ...(status === '跟进中' ? [
-            { key: 'withdraw', icon: <UndoOutlined />, label: '撤回' },
             { key: 'return', icon: <RollbackOutlined />, label: '退回' },
             { key: 'invalidate', icon: <StopOutlined />, label: '标记无效' },
           ] : []),
@@ -331,10 +328,6 @@ export default function DailyClueList() {
                 setTransferModalVisible(true)
               },
             })
-          } else if (e.key === 'withdraw') {
-            setWithdrawTarget(record)
-            withdrawForm.resetFields()
-            setWithdrawVisible(true)
           } else if (e.key === 'return') {
             setReturnTarget(record)
             returnForm.resetFields()
@@ -347,9 +340,16 @@ export default function DailyClueList() {
         }
         return (
           <Space size={0} split={<Divider type="vertical" style={{ margin: '0 6px', borderColor: '#d9d9d9' }} />}>
-            <span style={actionLinkStyle} onClick={() => handleViewDetail(record)}>
-              <EyeOutlined /> 查看
-            </span>
+            {detail}
+            {status === '跟进中' && (
+              <span style={actionLinkStyle} onClick={() => {
+                setWithdrawTarget(record)
+                withdrawForm.resetFields()
+                setWithdrawVisible(true)
+              }}>
+                <UndoOutlined /> 撤回
+              </span>
+            )}
             {status === '待分派' && (
               <span style={actionLinkStyle} onClick={() => handleOpenDistribute(record)}>
                 <SendOutlined /> 分派

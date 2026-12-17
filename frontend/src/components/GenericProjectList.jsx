@@ -1,5 +1,5 @@
 import FilterBar from './FilterBar'
-import { matchesProjectOrInvestor } from '../utils/projectSearch'
+import { getSignSubject, matchesProjectKeyword, PROJECT_SEARCH_PLACEHOLDER } from '../utils/projectSearch'
 import { useState, useMemo } from 'react'
 import {
   Table, Button, Input, Select, DatePicker, Space, Tag, Tooltip, Popover, Checkbox,
@@ -65,12 +65,13 @@ export default function GenericProjectList({
     return String(v).split(/[、,，]/).map((s) => s.trim()).filter(Boolean)
   }
 
-  const searchInvestor = ['qianyue', 'luodi', 'tuiku'].includes(stage)
+  const searchSubjects = ['qianyue', 'luodi', 'tuiku'].includes(stage)
   const filteredData = useMemo(() => {
     return data.filter(r => {
       const name = r.projectName || r['项目名称'] || ''
-      if (searchInvestor) {
-        if (!matchesProjectOrInvestor(filters.projectName, name, r.investorEntity, r._raw?.['投资主体'])) return false
+      if (searchSubjects) {
+        if (!matchesProjectKeyword(filters.projectName, name, r.investorEntity, r._raw?.['投资主体'],
+          getSignSubject(r), getSignSubject(r._raw))) return false
       } else if (filters.projectName && !name.includes(filters.projectName)) return false
       // 附加筛选项：对 extraFilters / topFilters 定义 key/dataIndex 的真实过滤
       for (const f of [...(extraFilters || []), ...(topFilters || [])]) {
@@ -89,7 +90,7 @@ export default function GenericProjectList({
       }
       return true
     })
-  }, [data, filters, extraFilters, searchInvestor])
+  }, [data, filters, extraFilters, searchSubjects])
 
   const pageData = useMemo(() => {
     const start = (pagination.current - 1) * pagination.pageSize
@@ -214,7 +215,7 @@ export default function GenericProjectList({
         <Button icon={<ExportOutlined />} onClick={() => message.success('导出任务已提交')}>导出</Button>
         <Button icon={<ReloadOutlined />} onClick={handleReset}>重置</Button>
       </>}>
-        <Input placeholder={searchInvestor ? '项目/投资主体名称' : '项目名称'}
+        <Input placeholder={searchSubjects ? PROJECT_SEARCH_PLACEHOLDER : '项目名称'}
           prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
           value={filters.projectName} allowClear
           onChange={e => {

@@ -2,7 +2,7 @@ import FilterBar from '../components/FilterBar'
 import * as XLSX from 'xlsx'
 import { activityStore } from '../utils/activityStore'
 import { ownerFilter } from '../store/owners'
-import { matchesProjectOrInvestor } from '../utils/projectSearch'
+import { getSignSubject, matchesProjectKeyword, PROJECT_SEARCH_PLACEHOLDER } from '../utils/projectSearch'
 import { assignedProjects, saveCoUnits, addNegotiation, negotiations, projectAssignments, saveAssignments, createAssignments, negotiationUnits, signProject } from '../store/projectUnits'
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -171,6 +171,7 @@ export default function Zaitan() {
         industryType: item['行业类别'] || '-',
         projectDesc: item['项目简介'] || '-',
         investorEntity: item['投资主体'] || '-',
+        signSubject: getSignSubject(item),
         investAmount: item['投资金额（亿元）'] || 0,
         reportTime: item['申报时间'] || '-',
         isEnclave: item['是否飞地园区'] || '否',
@@ -318,7 +319,7 @@ export default function Zaitan() {
     return data.filter(r => {
       // 接收方视角：只展示分派给自己的项目
       if (allowedProjectIds && !allowedProjectIds.has(String(r.key))) return false
-      if (!matchesProjectOrInvestor(filters.projectName, r.projectName, r.investorEntity)) return false
+      if (!matchesProjectKeyword(filters.projectName, r.projectName, r.investorEntity, r.signSubject)) return false
       if (filters.industryType && r.industryType !== filters.industryType) return false
       if (filters.category && r.industryCategory !== filters.category) return false
       if (filters.domesticForeign && r.domesticForeign !== filters.domesticForeign) return false
@@ -614,7 +615,7 @@ export default function Zaitan() {
           重置
         </Button>
       </>}>
-        <Input placeholder="项目/投资主体名称"
+        <Input placeholder={PROJECT_SEARCH_PLACEHOLDER}
           prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
           value={filters.projectName} allowClear
           onChange={e => {

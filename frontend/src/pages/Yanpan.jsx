@@ -1,5 +1,5 @@
 import FilterBar from '../components/FilterBar'
-import { matchesProjectOrInvestor } from '../utils/projectSearch'
+import { getSignSubject, matchesProjectKeyword } from '../utils/projectSearch'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Table, Tag, Space, Select, Tooltip, Button, Input } from 'antd'
@@ -173,10 +173,11 @@ export default function Yanpan() {
       if (filters.status && item.status !== filters.status) return false
       if (filters.level && item.conflictLevel !== filters.level) return false
       if (filters.stage && item.newStage !== filters.stage) return false
-      return matchesProjectOrInvestor(searchKeyword,
+      return matchesProjectKeyword(searchKeyword,
         item.cityProjectCode, item.newData?.cityProjectCode, item.existingData?.cityProjectCode,
         item.newProjectName, item.existingProjectName, item.investorEntity,
-        item.newData?.investorEntity, item.existingData?.investorEntity)
+        item.newData?.investorEntity, item.existingData?.investorEntity,
+        getSignSubject(item), getSignSubject(item.newData), getSignSubject(item.existingData))
     })
   }, [dataList, filters, searchKeyword])
 
@@ -392,7 +393,8 @@ export default function Yanpan() {
           ]}
         />
         <Input
-          placeholder="项目名称/编码/投资主体"
+          placeholder="项目名称/编码/投资/签约主体"
+          style={{ paddingInline: 6 }}
           allowClear
           prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
           value={searchKeyword}

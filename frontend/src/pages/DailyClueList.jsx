@@ -342,13 +342,15 @@ export default function DailyClueList() {
           <Space size={0} split={<Divider type="vertical" style={{ margin: '0 6px', borderColor: '#d9d9d9' }} />}>
             {detail}
             {status === '跟进中' && (
-              <span style={actionLinkStyle} onClick={() => {
-                setWithdrawTarget(record)
-                withdrawForm.resetFields()
-                setWithdrawVisible(true)
-              }}>
-                <UndoOutlined /> 撤回
-              </span>
+              <Tooltip title={`撤回分派（${st.owner} · ${st.time}），撤回后线索回待分派，可再次分派`}>
+                <span style={actionLinkStyle} onClick={() => {
+                  setWithdrawTarget(record)
+                  withdrawForm.resetFields()
+                  setWithdrawVisible(true)
+                }}>
+                  <UndoOutlined /> 撤回
+                </span>
+              </Tooltip>
             )}
             {status === '待分派' && (
               <span style={actionLinkStyle} onClick={() => handleOpenDistribute(record)}>
@@ -357,7 +359,7 @@ export default function DailyClueList() {
             )}
             {moreMenuItems.length > 0 && (
               <Dropdown menu={{ items: moreMenuItems, onClick: handleMoreClick }} trigger={['click']}>
-                <span style={actionLinkStyle} onClick={(e) => e.preventDefault()}>
+                <span aria-label="更多操作" style={actionLinkStyle} onClick={(e) => e.preventDefault()}>
                   <MoreOutlined />
                 </span>
               </Dropdown>

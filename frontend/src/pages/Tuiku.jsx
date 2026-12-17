@@ -1,3 +1,4 @@
+import { getSignSubject } from '../utils/projectSearch'
 import { ownerFilter, projectOwners } from '../store/owners'
 import { archiveUnits, signedRows } from '../store/projectUnits'
 import { useMemo, useState } from 'react'
@@ -72,6 +73,7 @@ function buildTuikuItem(raw, idx, sourceStage, reason, tuikuTime, tuikuOperator)
     industryCategory: raw['产业类别'] || '-',
     industryType: raw['行业类别（门类）'] || raw['行业类别'] || '-',
     investorEntity: raw['投资主体'] || '-',
+    signSubject: getSignSubject(raw),
     investAmount: raw['投资金额(亿元)'] || raw['投资金额（亿元）'] || 0,
     ...projectOwners(raw, sourceStage === '在谈' ? 'zaitan' : undefined),
     enterpriseNature: raw['企业性质'] || '-',
@@ -103,6 +105,7 @@ export function buildTuikuList() {
       industryCategory: '-',
       industryType: '-',
       investorEntity: source?.['投资主体'] || '-',
+      signSubject: getSignSubject(source),
       investAmount: 0,
       ...archiveUnits(source || {}, mockData.qianyue.indexOf(source)),
       enterpriseNature: '-',

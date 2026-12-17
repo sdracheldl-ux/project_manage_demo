@@ -30,6 +30,18 @@ const ROLE_OPTIONS = [
 
 const ROLE_FILTER_OPTIONS = [{ label: '全部角色', value: '' }, ...ROLE_OPTIONS]
 
+// 仅用于本次重置预览，保证含大小写字母和数字，避开易混淆的字符。
+function createDemoPassword() {
+  const groups = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnpqrstuvwxyz', '23456789']
+  const alphabet = groups.join('')
+  let password
+  do {
+    password = Array.from(crypto.getRandomValues(new Uint32Array(12)),
+      value => alphabet[value % alphabet.length]).join('')
+  } while (!groups.every(group => [...password].some(char => group.includes(char))))
+  return password
+}
+
 // 账号由OA系统统一提供；绑定角色和重置密码为本地演示交互。
 const MOCK_DATA = [
   { key: 1, username: 'admin', name: '系统管理员', department: '区投促局', role: 'admin', status: 'enabled', createdAt: '2025-01-10 09:00:00' },
@@ -97,9 +109,17 @@ export default function Account() {
   }
 
   const handleResetPassword = (record) => {
+    const initialPassword = createDemoPassword()
     Modal.confirm({
       title: '初始化密码确认',
-      content: `确定将账号「${record.name}（${record.username}）」的密码重置为初始化密码吗？`,
+      content: (
+        <>
+          <div>确定重置账号「{record.name}（{record.username}）」的密码吗？</div>
+          <div style={{ marginTop: 12, padding: '8px 12px', background: '#e6f4ff', borderRadius: 6 }}>
+            初始密码　<strong style={{ fontFamily: 'monospace', fontSize: 16, userSelect: 'all' }}>{initialPassword}</strong>
+          </div>
+        </>
+      ),
       okText: '确认重置',
       cancelText: '取消',
       onOk: () => {

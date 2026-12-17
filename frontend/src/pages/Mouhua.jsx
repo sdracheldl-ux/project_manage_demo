@@ -1,7 +1,7 @@
 import ProjectUnitFields from '../components/ProjectUnitFields'
-import { ownerFilter, creatorOwner, ownerFields } from '../store/owners'
+import { ownerFilter, creatorOwner } from '../store/owners'
 import { plans, movedPlans, planUnits } from '../store/projectUnits'
-import { useState, useMemo, useRef } from 'react'
+import { useState, useMemo, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Tag, Tooltip, Space, Divider, Modal, Form, Input, InputNumber, Select, Cascader, Row, Col, message, Dropdown, Alert, Button } from 'antd'
 import { EyeOutlined, FileTextOutlined, EditOutlined, MoreOutlined, PauseCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons'
@@ -11,8 +11,10 @@ import TransferToZaitanModal from '../components/TransferToZaitanModal'
 import DuplicateWarningModal from '../components/DuplicateWarningModal'
 import ImportModal from '../components/ImportModal'
 import mockData from '../mock/data.json'
-import { checkDuplicates, buildMouhuaZaitanLib } from '../utils/duplicateCheck'
-import { useImported } from '../store/viewStore'
+import PlanReviewStatus, { reviewLabel } from '../components/PlanReviewStatus'
+import { usePlanReviews, submitPlan, submitFile, savePlan, currentReview, abandon, dismiss } from '../store/planReview'
+import { LoadingOutlined, CheckCircleFilled, DownOutlined } from '@ant-design/icons'
+import { useImported, useViewRole } from '../store/viewStore'
 import { generateDistrictCode, DISTRICT_CODE_SEEDS } from '../constants/projectEnums'
 
 const { TextArea } = Input
@@ -481,7 +483,24 @@ export default function Mouhua() {
   const [addLoading, setAddLoading] = useState(false)
   const [form] = Form.useForm()
   const [progressForm] = Form.useForm()
-  const [extraDataList, setExtraDataList] = useState(() => [...plans.values()].filter(row => row.key.startsWith('mouhua-new-')))
+  const {role}=useViewRole()
+  const tasks=usePlanReviews()
+  const task=tasks.find(t=>t.role===role.key)
+  const [nextAction,setNextAction]=useState(null)
+  useEffect(()=>()=>message.destroy('plan-busy'),[task?.id,task?.state])
+  const showBusy = job => {
+    const tips={
+      running:'当前有项目正在研判，请从页面顶部查看进度。',
+      confirm:'当前有研判结果待确认，请先从页面顶部处理。',
+      failed:'当前研判失败，请从页面顶部重试或放弃本次研判。'
+    }
+    if(tips[job?.state]) message.warning({key:'plan-busy',content:tips[job.state],duration:5,style:{marginTop:54}})
+  }
+  const simulateFailure=useRef(false)
+  const [selected,setSelected]=useState(null)
+  const [editing,setEditing]=useState(null)
+  const [warning,setWarning]=useState(null)
+  const extraDataList=useMemo(()=>[...plans.values()].filter(row=>row.key.startsWith('mouhua-new-')).reverse(),[tasks])
   const [progressModalVisible, setProgressModalVisible] = useState(false)
   const [progressLoading, setProgressLoading] = useState(false)
   const [transferModalVisible, setTransferModalVisible] = useState(false)
@@ -494,10 +513,6 @@ export default function Mouhua() {
   // ===== 批量导入（谋划）=====
   const [importVisible, setImportVisible] = useState(false)
   const imported = useImported()
-  // ===== 实时判重（PRD 2.1.8 场景一）=====
-  const [warnVisible, setWarnVisible] = useState(false)
-  const [warnHits, setWarnHits] = useState([])
-  const [warnValues, setWarnValues] = useState(null)
   const [l4Hits, setL4Hits] = useState([])
   const [l4Expanded, setL4Expanded] = useState(false)
   const l4AckRef = useRef(false) // L4 提示后放行：再次提交直接保存
@@ -541,7 +556,7 @@ export default function Mouhua() {
       ? imported.successProjects.map((p, i) => ({
         key: p.id,
         index: base.length + i + 1 + extraDataList.length,
-        districtProjectCode: generateDistrictCode(),
+        districtProjectCode: p['区级项目编码'] || generateDistrictCode(),
         reporter: p['申报人'] || '-',
         projectStatus: '谋划中',
         projectName: p['项目名称'] || '-',
@@ -670,11 +685,24 @@ export default function Mouhua() {
   ]
 
   const handleAdd = () => {
+    simulateFailure.current=false
+    setEditing(null)
     form.resetFields()
     setL4Hits([])
     setL4Expanded(false)
     l4AckRef.current = false
     setAddModalVisible(true)
+  }
+
+  const openEntry = kind => {
+    if(kind==='manual') handleAdd()
+    else setImportVisible(true)
+  }
+  const requestEntry = kind => {
+    const active=currentReview(role.key)
+    if(!active) return openEntry(kind)
+    if(active.state==='done') return setNextAction(kind)
+    showBusy(active)
   }
 
   const handleProgressOk = async () => {
@@ -701,101 +729,68 @@ export default function Mouhua() {
     message.success('该项目已从谋划列表移至在谈列表')
   }
 
-  // 执行保存（判重通过 / L4 放行 / 预警「仍要提交」后调用）
-  const doAddSave = async (values) => {
+  const editJob = job => {
+    simulateFailure.current=false
+    setWarning(null)
+    setEditing(job)
+    form.resetFields()
+    form.setFieldsValue(job.values)
+    const weak=job.hits.every(h=>h.level==='L4')
+    setL4Hits(weak?job.hits:[])
+    l4AckRef.current=weak
+    setL4Expanded(false)
+    setAddModalVisible(true)
+  }
+  const openJob = job => {
+    message.destroy('plan-busy')
+    if(job.state==='confirm') {
+      if(job.hits.every(h=>h.level==='L4')) editJob(job)
+      else setWarning(job)
+      return
+    }
+    setSelected(job)
+  }
+  const handleAddOk = async () => {
+    if(addLoading) return
+    setAddLoading(true)
     try {
-      setAddLoading(true)
-      // 构造级联选择的显示文本
-      const industryLabel = values.industryCategory ? values.industryCategory.join(' / ') : '-'
-      const sourceLabel = values.sourceRegion ? values.sourceRegion.join(' / ') : '-'
-      const now = new Date()
-      const pad = (n) => String(n).padStart(2, '0')
-      const timeStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
-
-      // 区级项目编码：新增项目后由系统自动创建
-      const districtProjectCode = generateDistrictCode()
-      const newItem = {
-        key: `mouhua-new-${Date.now()}`,
-        index: dataList.length + 1,
-        districtProjectCode,
-        reporter: [creatorOwner().unit, creatorOwner().name].join(' '),
-        projectStatus: '谋划中',
-        projectName: values.projectName,
-        sourceArea: sourceLabel,
-        industryCategory: values.industryType,
-        industryType: industryLabel,
-        projectDesc: values.projectDescription,
-        investAmount: values.investAmount,
-        ...ownerFields([creatorOwner()]),
-        coUnits: values.coUnits ?? [],
-        enterpriseNature: '-',
-        mouhuaSource: '区级自主谋划',
-        reportTime: timeStr,
-        auditStatus: '待审核',
-        _formValues: { ...values },
+      const values=await form.validateFields()
+      if (editing && l4AckRef.current && JSON.stringify(values)===JSON.stringify(editing.values)) {
+        savePlan(editing)
+      } else if(!submitPlan(values,dataList,creatorOwner(),role.key,editing,simulateFailure.current)) {
+        showBusy(currentReview(role.key))
+        return
       }
-      plans.set(newItem.key, newItem)
-      setExtraDataList(prev => [newItem, ...prev])
-      message.success(`谋划项目新增成功，区级项目编码：${districtProjectCode}`)
       setAddModalVisible(false)
+      setEditing(null)
       form.resetFields()
-      setL4Hits([])
-      setL4Expanded(false)
-      l4AckRef.current = false
+    } catch(err) {
+      if(!err.errorFields) message.error('提交失败，填报内容已保留，请重试')
     } finally {
       setAddLoading(false)
     }
   }
-
-  const handleAddOk = async () => {
-    try {
-      const values = await form.validateFields()
-      // ===== 实时判重（PRD 2.1.8 场景一）：比对谋划库 + 在谈库，提交结果不进入研判池 =====
-      const now = new Date()
-      const pad = (n) => String(n).padStart(2, '0')
-      const hits = checkDuplicates({
-        projectName: values.projectName,
-        investAmount: values.investAmount,
-        industryCategory: values.industryType || '',
-        industryType: values.industryCategory ? values.industryCategory.join(' / ') : '',
-        reporter: [creatorOwner().unit, creatorOwner().name].join(' '),
-        reportTime: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
-      }, buildMouhuaZaitanLib(dataList))
-      const strongHits = hits.filter(h => h.level !== 'L4')
-      const l4Only = hits.filter(h => h.level === 'L4')
-      if (strongHits.length > 0) {
-        // L1 阻断 / L2·L3 二选一（预警弹窗）
-        setWarnValues(values)
-        setWarnHits(hits)
-        setWarnVisible(true)
-        return
-      }
-      if (l4Only.length > 0 && !l4AckRef.current) {
-        // L4 弱提示：表单保持打开，顶部提示条，可展开冲突列表；再次提交直接保存
-        l4AckRef.current = true
-        setL4Hits(l4Only)
-        setL4Expanded(false)
-        message.warning('检测到与库中项目存在弱相似信号，建议核实是否重复；确认无误可再次提交')
-        return
-      }
-      await doAddSave(values)
-    } catch (err) {
-      // validation error, do nothing
+  const handleFile = (name,allSuccess=false) => {
+    if(!submitFile(name,role,allSuccess)) {
+      showBusy(currentReview(role.key))
+      return
     }
+    setImportVisible(false)
   }
-
-  const handleWarnReturn = () => {
-    setWarnVisible(false)
-    setWarnHits([])
-    setWarnValues(null)
+  const closeResult = () => {
+    setSelected(null)
   }
-
-  const handleWarnForce = async () => {
-    setWarnVisible(false)
-    setWarnHits([])
-    const values = warnValues
-    setWarnValues(null)
-    if (values) await doAddSave(values)
+  // 预览快捷填充，仍走原表单校验和原判重函数。
+  const fillExample=({key})=>{
+    simulateFailure.current=key==='timeout'
+    const duplicate=key==='duplicate'
+    form.setFieldsValue({
+      projectName:simulateFailure.current?'光电传感器测试基地':duplicate?mockData.zaitan[1]['项目名称']:'光谷微纳光谱仪中试平台',
+      capitalNature:'内资',sourceRegion:['湖北','武汉'],industryType:'工业',
+      industryCategory:duplicate?['超级计算和人工智能','智能机器人']:['高端装备','其他'],
+      investAmount:duplicate?1.5:simulateFailure.current?7.6:4.2,
+      projectDescription:simulateFailure.current?'建设光电传感器测试基地，开展性能检测及可靠性验证。':duplicate?'拟建设智能巡检机器人生产线及配套测试中心。':'建设微纳光谱仪中试平台，开展仪器研发、试制和检测。'
+    })
   }
 
   const formItemLayout = {
@@ -805,6 +800,52 @@ export default function Mouhua() {
 
   return (
     <>
+      <PlanReviewStatus task={task} onOpen={openJob}/>
+      {nextAction && task?.state==='done' && <Modal open title="上次研判已完成" width={464}
+        onCancel={()=>setNextAction(null)} footer={<Space>
+          <Button onClick={()=>{setNextAction(null);openJob(task)}}>查看结果</Button>
+          <Button type="primary" onClick={()=>{
+            dismiss(task)
+            setNextAction(null)
+            openEntry(nextAction)
+          }}>完成并继续</Button>
+        </Space>}>
+        <p style={{overflowWrap:'anywhere'}}>「{task.name}」{reviewLabel(task)}。</p>
+        <div>点击【完成并继续】，关闭上次结果并{nextAction==='manual'?'新增项目':'继续导入'}。</div>
+      </Modal>}
+      {selected?.state==='failed' && <Modal title="研判失败" open onCancel={closeResult}
+        footer={<div style={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
+          <Button danger type="text" onClick={()=>Modal.confirm({
+            title:'确认放弃本次研判？',
+            content:'「'+selected.name+'」尚未入库。放弃后将清除本次填报内容，无法恢复。',
+            okText:'确认放弃',okButtonProps:{danger:true},cancelText:'取消',
+            onOk:()=>{abandon(selected);closeResult()}
+          })}>放弃本次研判</Button>
+          <Space>
+          <Button onClick={closeResult}>稍后重试</Button>
+          <Button type="primary" onClick={()=>{
+            if(submitPlan(selected.values,dataList,selected.owner,role.key,selected)) {
+              closeResult()
+            }
+          }}>重新研判</Button>
+        </Space></div>}>
+        <p>「{selected.name}」研判超时，项目尚未入库。填报内容已保留，可以直接重试。</p>
+      </Modal>}
+      {selected?.kind==='manual' && selected.state!=='failed' && (
+        <Modal title="新增谋划项目" open width={480} onCancel={closeResult}
+          footer={<Space>
+            {selected.item && <Button onClick={()=>{ closeResult();handleViewDetail(selected.item) }}>查看项目详情</Button>}
+            <Button type="primary" onClick={()=>{if(selected.item)dismiss(selected);closeResult()}}>{selected.item?'完成':'收起'}</Button>
+          </Space>}>
+          <Space style={{fontSize:16,fontWeight:600}}>
+            {selected.item?<CheckCircleFilled style={{color:'#52c41a'}}/>:selected.state==='confirm'?<ExclamationCircleOutlined style={{color:'#fa8c16'}}/>:<LoadingOutlined style={{color:'#1677ff'}}/>}
+            {selected.item?'研判完成，项目已入库':selected.state==='confirm'?'研判完成，待确认':'正在研判'}
+          </Space>
+          <p style={{margin:'12px 0 6px'}}>{selected.name}</p>
+          <div style={{color:'#666'}}>{selected.item?'区级项目编码：'+selected.item.districtProjectCode:selected.state==='confirm'?'请核实是否为同一项目。':'收起窗口后可以继续操作，结果将在页面顶部显示。'}</div>
+          {selected.state==='confirm' && <Button type="link" style={{paddingLeft:0}} onClick={()=>{setSelected(null);openJob(selected)}}>研判完成，查看预警</Button>}
+        </Modal>
+      )}
       <GenericProjectList
         stage="mouhua"
         title="项目谋划"
@@ -817,8 +858,8 @@ export default function Mouhua() {
         scrollX={1630}
         canAdd={true}
         canImport={true}
-        onAdd={handleAdd}
-        onImport={() => setImportVisible(true)}
+        onAdd={()=>requestEntry('manual')}
+        onImport={()=>requestEntry('file')}
         hiddenFilters={['acceptStatus', 'auditStatus', 'warnStatus', 'enterpriseNature']}
       />
       <Modal
@@ -826,6 +867,14 @@ export default function Mouhua() {
         open={addModalVisible}
         onOk={handleAddOk}
         onCancel={() => { setAddModalVisible(false); form.resetFields() }}
+        footer={(_, {CancelBtn,OkBtn})=><>
+          {!editing && <Dropdown trigger={['click']} menu={{onClick:fillExample,items:[
+            {key:'duplicate',label:'疑似重复 · 智能巡检机器人'},
+            {key:'clean',label:'无重复 · 光谱仪中试平台'},
+            {key:'timeout',label:'模拟研判超时 · 可重试'}
+          ]}}><Button type="link" style={{float:'left',paddingLeft:0}}>填入示例 <DownOutlined/></Button></Dropdown>}
+          <CancelBtn/><OkBtn/>
+        </>}
         confirmLoading={addLoading}
         okText="确定"
         cancelText="取消"
@@ -850,7 +899,7 @@ export default function Mouhua() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   {l4Hits.map((h, i) => (
                     <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <a onClick={() => { setAddModalVisible(false); setWarnVisible(false); navigate(`/project/${h.target.stage === '在谈' ? 'zaitan' : 'mouhua'}/detail/${h.target.key}`) }}>
+                      <a onClick={() => { setAddModalVisible(false); setWarning(null); navigate(`/project/${h.target.stage === '在谈' ? 'zaitan' : 'mouhua'}/detail/${h.target.key}`) }}>
                         {h.target.projectName}
                       </a>
                       <Tag bordered={false}>{h.target.stageLabel}</Tag>
@@ -946,20 +995,24 @@ export default function Mouhua() {
 
       {/* 批量导入（谋划）：三步演示导入，冲突行转入研判池（Yanpan 消费），无冲突行置顶入库 */}
       <ImportModal
-        open={importVisible}
+        open={importVisible || selected?.kind==='file'}
+        planJob={selected?.kind==='file'?selected:null}
+        onPlanFile={handleFile}
+        onPlanDone={()=>{dismiss(selected);closeResult()}}
         stage="mouhua"
         stageLabel="谋划"
-        onCancel={() => setImportVisible(false)}
+        onCancel={() => { setImportVisible(false);closeResult() }}
       />
 
       {/* 实时判重预警弹窗（L1 阻断 / L2·L3 二选一） */}
       <DuplicateWarningModal
-        open={warnVisible}
-        hits={warnHits}
+        open={!!warning}
+        hits={warning?.hits || []}
         contextTitle="新增谋划项目"
-        onReturn={handleWarnReturn}
-        onForce={handleWarnForce}
-        onCloseAll={() => { setAddModalVisible(false); setWarnVisible(false) }}
+        onReturn={()=>editJob(warning)}
+        onDismiss={()=>setWarning(null)}
+        onForce={()=>{savePlan(warning);setWarning(null)}}
+        onCloseAll={()=>setWarning(null)}
       />
 
       {/* 退库确认弹窗 */}

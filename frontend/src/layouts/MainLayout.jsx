@@ -357,6 +357,7 @@ export default function MainLayout() {
           }}
         >
           <Breadcrumb items={breadcrumbItems} style={{ fontSize: 13 }} />
+          {realPath==='/project/mouhua' && <div id="plan-review-slot"/>}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {/* 视角切换按钮组（绩效考核页面不显示） */}
             {!realPath.startsWith('/performance') && (

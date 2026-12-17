@@ -19,12 +19,17 @@ const IMPORT_STEPS = [
 ]
 const STEP_MS = [600, 700, 1000, 700]
 
-export default function ImportModal({ open, stage, stageLabel, onCancel }) {
+export default function ImportModal({ open, stage, stageLabel, onCancel, planJob, onPlanFile, onPlanDone }) {
   const { role } = useViewRole()
-  const [phase, setPhase] = useState('upload') // upload | processing | done
-  const [currentStep, setCurrentStep] = useState(0)
-  const [fileName, setFileName] = useState('')
-  const [result, setResult] = useState(null)
+  const [localPhase, setPhase] = useState('upload') // upload | processing | done
+  const [localStep, setCurrentStep] = useState(0)
+  const [localName, setFileName] = useState('')
+  const [localResult, setResult] = useState(null)
+  // 仅谋划页从顶部重开当前批次，其他阶段仍由原弹窗处理。
+  const phase = planJob ? (planJob.result ? 'done' : 'processing') : localPhase
+  const currentStep = planJob?.step ?? localStep
+  const fileName = planJob?.name ?? localName
+  const result = planJob?.result ?? localResult
   const timersRef = useRef([])
 
   const clearTimers = () => {
@@ -47,6 +52,10 @@ export default function ImportModal({ open, stage, stageLabel, onCancel }) {
   const handleFile = (file) => {
     if (!/\.(xlsx|xls)$/i.test(file.name)) {
       message.error('仅支持 .xlsx / .xls 格式的Excel文件')
+      return false
+    }
+    if (onPlanFile) {
+      onPlanFile(file.name)
       return false
     }
     setFileName(file.name)
@@ -104,6 +113,8 @@ export default function ImportModal({ open, stage, stageLabel, onCancel }) {
         <Button type="link" icon={<DownloadOutlined />} onClick={() => message.info('模板下载（demo示意）')}>
           下载导入模板
         </Button>
+        {onPlanFile && <Button type="link" onClick={()=>handleFile({name:'谋划项目清单.xlsx'})}>使用示例文件</Button>}
+        {onPlanFile && <Button type="link" onClick={()=>onPlanFile('全部成功示例.xlsx',true)}>全部成功示例</Button>}
       </div>
       <div style={{
         marginTop: 16, padding: '8px 12px', background: '#f6f8fa',
@@ -118,7 +129,7 @@ export default function ImportModal({ open, stage, stageLabel, onCancel }) {
     <div style={{ padding: '16px 8px 8px' }}>
       <div style={{ marginBottom: 20, textAlign: 'center', fontSize: 13, color: '#595959' }}>
         <FileExcelOutlined style={{ color: '#52c41a', marginRight: 6 }} />
-        {fileName} · 正在处理，请勿关闭窗口
+        {fileName} · {planJob?'可收起窗口，稍后从顶部查看结果':'正在处理，请勿关闭窗口'}
       </div>
       <Steps
         direction="vertical"
@@ -164,7 +175,7 @@ export default function ImportModal({ open, stage, stageLabel, onCancel }) {
         </div>
 
         {/* 疑似重复明细 */}
-        <div style={{ marginBottom: 16 }}>
+        {conflicts.length>0 && <div style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: '#262626', marginBottom: 8 }}>
             疑似重复明细
             <span style={{ fontWeight: 400, color: '#8c8c8c', marginLeft: 8 }}>已转入研判池，由投促局统一研判处理</span>
@@ -184,17 +195,17 @@ export default function ImportModal({ open, stage, stageLabel, onCancel }) {
               <span style={{ fontSize: 12, color: '#bfbfbf' }}>（{c.existingStage}）</span>
             </div>
           ))}
-        </div>
+        </div>}
 
         {/* 跳过明细 */}
-        <div>
+        {skipped.length>0 && <div>
           <div style={{ fontSize: 13, fontWeight: 600, color: '#262626', marginBottom: 8 }}>跳过明细</div>
           {skipped.map(s => (
             <div key={s.row} style={{ padding: '6px 12px', background: '#fafafa', border: '1px solid #f0f0f0', borderRadius: 4, fontSize: 13, color: '#8c8c8c' }}>
               第{s.row}行 · {s.reason}
             </div>
           ))}
-        </div>
+        </div>}
       </div>
     )
   }
@@ -202,8 +213,8 @@ export default function ImportModal({ open, stage, stageLabel, onCancel }) {
   // ===== 底部按钮（导入方为园区人员，仅查看不处理，无需跳转研判池入口） =====
   const renderFooter = () => {
     if (phase === 'upload') return [<Button key="cancel" onClick={onCancel}>取消</Button>]
-    if (phase === 'processing') return null
-    return [<Button key="done" type="primary" onClick={onCancel}>完成</Button>]
+    if (phase === 'processing') return planJob ? <Button type="primary" onClick={onCancel}>收起</Button> : null
+    return [<Button key="done" type="primary" onClick={onPlanDone || onCancel}>完成</Button>]
   }
 
   return (
@@ -213,9 +224,9 @@ export default function ImportModal({ open, stage, stageLabel, onCancel }) {
       width={640}
       footer={renderFooter()}
       maskClosable={phase !== 'processing'}
-      keyboard={phase !== 'processing'}
-      closable={phase !== 'processing'}
-      onCancel={() => { if (phase !== 'processing') onCancel() }}
+      keyboard={!!planJob || phase !== 'processing'}
+      closable={!!planJob || phase !== 'processing'}
+      onCancel={() => { if (planJob || phase !== 'processing') onCancel() }}
       destroyOnClose
     >
       {phase === 'upload' && renderUpload()}

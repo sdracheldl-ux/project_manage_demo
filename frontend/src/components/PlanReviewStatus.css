@@ -1,0 +1,29 @@
+#plan-review-slot { flex:1; min-width:0; container-type:inline-size }
+.plan-statuses,.plan-single { display:flex; align-items:center }
+.plan-statuses { justify-content:flex-end; margin:0 22px; line-height:normal }
+.plan-single { position:relative; background:#e6f4ff; border-radius:7px; --icon:#1677ff }
+.plan-single.confirm { --icon:#faad14 }
+.plan-single.done { --icon:#52c41a }
+.plan-single.failed { --icon:#ff4d4f }
+button:is(.plan-status,.plan-hide) {
+  appearance:none; border:0; outline:0; box-shadow:none; text-decoration:none;
+  display:flex; align-items:center; gap:8px; cursor:pointer; font-family:inherit;
+  font-size:13px; line-height:20px; color:#262626; border-radius:7px; background:transparent;
+}
+button:is(.plan-status,.plan-hide):focus-visible:not(:hover) { outline:2px solid #1677ff; outline-offset:-2px }
+button.plan-status { padding:6px 11px; white-space:nowrap }
+.plan-kind { font-weight:500 }
+.plan-status .anticon:first-child { font-size:16px; color:var(--icon) }
+.plan-status .anticon:last-child { font-size:11px; color:#1677ff }
+.plan-status .plan-text { color:#595959; font-weight:500 }
+.plan-link { color:#1677ff }
+button.plan-hide { padding:0 10px 0 0; height:32px; color:#595959; font-size:12px }
+button.plan-hide:hover { color:#1677ff }
+@container (max-width:410px) {
+  .plan-statuses { margin:0 9px }
+  button.plan-status { gap:5px; padding:5px 7px; font-size:12px }
+  .plan-status .plan-link { display:none }
+}
+@container (max-width:245px) {
+  .plan-status .plan-kind { display:none }
+}

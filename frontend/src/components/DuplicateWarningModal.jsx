@@ -105,7 +105,7 @@ function HitCard({ hit, onViewDetail }) {
   )
 }
 
-export default function DuplicateWarningModal({ open, hits = [], contextTitle = '', upgradeHint = '', onReturn, onForce, onCloseAll }) {
+export default function DuplicateWarningModal({ open, hits = [], contextTitle = '', upgradeHint = '', onReturn, onForce, onCloseAll, onDismiss }) {
   const navigate = useNavigate()
   if (!hits.length) return null
   const blocked = hits.every(h => h.level === 'L1')
@@ -129,7 +129,7 @@ export default function DuplicateWarningModal({ open, hits = [], contextTitle = 
         </span>
       }
       width={760}
-      onCancel={onReturn}
+      onCancel={onDismiss || onReturn}
       maskClosable={false}
       footer={
         blocked ? [

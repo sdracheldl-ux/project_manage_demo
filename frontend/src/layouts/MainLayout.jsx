@@ -1,5 +1,6 @@
 import { showBusinessConfig, usePolicyAccess } from '../store/policies'
-import { useState, useMemo } from 'react'
+import { PlanReviewCenter } from '../pages/Mouhua'
+import { useState, useMemo, useRef } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { Layout, Menu, Avatar, Dropdown, Breadcrumb, Badge, message, Button, Segmented, Select } from 'antd'
 import {
@@ -182,6 +183,7 @@ export default function MainLayout() {
   const navigate = useNavigate()
   const location = useLocation()
   const { role, setRole } = useViewRole()
+  const planReview = useRef(null)
   const { unread } = useMessages()
 
   // 园区账号不展示「线索统计」菜单（线索统计无园区维度，仅投促局/驻外办/全区口径）
@@ -357,7 +359,7 @@ export default function MainLayout() {
           }}
         >
           <Breadcrumb items={breadcrumbItems} style={{ fontSize: 13 }} />
-          {realPath==='/project/mouhua' && <div id="plan-review-slot"/>}
+          <PlanReviewCenter key={role.key} role={role} ref={planReview} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {/* 视角切换按钮组（绩效考核页面不显示） */}
             {!realPath.startsWith('/performance') && (
@@ -417,7 +419,7 @@ export default function MainLayout() {
             height: 'calc(100vh - 56px)',
           }}
         >
-          <Outlet context={{ role }} />
+          <Outlet context={{ role, planReview }} />
         </Content>
       </Layout>
     </Layout>

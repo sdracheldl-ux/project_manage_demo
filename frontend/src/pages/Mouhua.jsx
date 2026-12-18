@@ -1,8 +1,8 @@
 import ProjectUnitFields from '../components/ProjectUnitFields'
 import { ownerFilter, creatorOwner } from '../store/owners'
 import { plans, movedPlans, planUnits } from '../store/projectUnits'
-import { useState, useMemo, useRef, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState, useMemo, useRef, useEffect, useImperativeHandle } from 'react'
+import { useNavigate, useOutletContext } from 'react-router-dom'
 import { Tag, Tooltip, Space, Divider, Modal, Form, Input, InputNumber, Select, Cascader, Row, Col, message, Dropdown, Alert, Button } from 'antd'
 import { EyeOutlined, FileTextOutlined, EditOutlined, MoreOutlined, PauseCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons'
 import GenericProjectList from '../components/GenericProjectList'
@@ -14,7 +14,7 @@ import mockData from '../mock/data.json'
 import PlanReviewStatus, { reviewLabel } from '../components/PlanReviewStatus'
 import { usePlanReviews, submitPlan, submitFile, savePlan, currentReview, abandon, dismiss } from '../store/planReview'
 import { LoadingOutlined, CheckCircleFilled, DownOutlined } from '@ant-design/icons'
-import { useImported, useViewRole } from '../store/viewStore'
+import { useImported } from '../store/viewStore'
 import { generateDistrictCode, DISTRICT_CODE_SEEDS } from '../constants/projectEnums'
 
 const { TextArea } = Input
@@ -477,22 +477,22 @@ const CHAIN_965_CASCADER_OPTIONS = [
   ]},
 ]
 
-export default function Mouhua() {
+// 公共导航承载判重状态与弹窗。离开谋划列表后，修改和重试仍使用该任务的判重数据。
+export function PlanReviewCenter({ role, ref }) {
   const navigate = useNavigate()
+  const initialRows = useRef([])
   const [addModalVisible, setAddModalVisible] = useState(false)
   const [addLoading, setAddLoading] = useState(false)
   const [form] = Form.useForm()
-  const [progressForm] = Form.useForm()
-  const {role}=useViewRole()
   const tasks=usePlanReviews()
   const task=tasks.find(t=>t.role===role.key)
   const [nextAction,setNextAction]=useState(null)
   useEffect(()=>()=>message.destroy('plan-busy'),[task?.id,task?.state])
   const showBusy = job => {
     const tips={
-      running:'当前有项目正在研判，请从页面顶部查看进度。',
-      confirm:'当前有研判结果待确认，请先从页面顶部处理。',
-      failed:'当前研判失败，请从页面顶部重试或放弃本次研判。'
+      running:'当前有项目正在进行AI判重，请从页面顶部查看进度。',
+      confirm:'当前有判重结果待确认，请先从页面顶部处理。',
+      failed:'当前判重失败，请从页面顶部重试或放弃本次判重。'
     }
     if(tips[job?.state]) message.warning({key:'plan-busy',content:tips[job.state],duration:5,style:{marginTop:54}})
   }
@@ -500,6 +500,296 @@ export default function Mouhua() {
   const [selected,setSelected]=useState(null)
   const [editing,setEditing]=useState(null)
   const [warning,setWarning]=useState(null)
+  // ===== 批量导入（谋划）=====
+  const [importVisible, setImportVisible] = useState(false)
+  const [l4Hits, setL4Hits] = useState([])
+  const [l4Expanded, setL4Expanded] = useState(false)
+  const l4AckRef = useRef(false) // L4 提示后放行：再次提交直接保存
+  const capitalNature = Form.useWatch('capitalNature', form)
+
+  const handleViewDetail = (record) => {
+    navigate(`/project/mouhua/detail/${record.key}`)
+  }
+
+  const handleAdd = () => {
+    simulateFailure.current=false
+    setEditing(null)
+    form.resetFields()
+    setL4Hits([])
+    setL4Expanded(false)
+    l4AckRef.current = false
+    setAddModalVisible(true)
+  }
+
+  const openEntry = kind => {
+    if(kind==='manual') handleAdd()
+    else setImportVisible(true)
+  }
+  useImperativeHandle(ref, () => ({
+    requestEntry(kind, rows) {
+      const active = currentReview(role.key)
+      if (active && active.state !== 'done') return showBusy(active)
+      initialRows.current = rows
+      if (active) setNextAction(kind)
+      else openEntry(kind)
+    }
+  }))
+
+  const editJob = job => {
+    simulateFailure.current=false
+    setWarning(null)
+    setEditing(job)
+    form.resetFields()
+    form.setFieldsValue(job.values)
+    const weak=job.hits.every(h=>h.level==='L4')
+    setL4Hits(weak?job.hits:[])
+    l4AckRef.current=weak
+    setL4Expanded(false)
+    setAddModalVisible(true)
+  }
+  const openJob = job => {
+    message.destroy('plan-busy')
+    if(job.state==='confirm') {
+      if(job.hits.every(h=>h.level==='L4')) editJob(job)
+      else setWarning(job)
+      return
+    }
+    setSelected(job)
+  }
+  const handleAddOk = async () => {
+    if(addLoading) return
+    setAddLoading(true)
+    try {
+      const values=await form.validateFields()
+      if (editing && l4AckRef.current && JSON.stringify(values)===JSON.stringify(editing.values)) {
+        savePlan(editing)
+      } else if(!submitPlan(values,editing?.rows ?? initialRows.current,creatorOwner(),role.key,editing,simulateFailure.current)) {
+        showBusy(currentReview(role.key))
+        return
+      }
+      setAddModalVisible(false)
+      setEditing(null)
+      form.resetFields()
+    } catch(err) {
+      if(!err.errorFields) message.error('提交失败，填报内容已保留，请重试')
+    } finally {
+      setAddLoading(false)
+    }
+  }
+  const handleFile = (name,allSuccess=false) => {
+    if(!submitFile(name,role,allSuccess)) {
+      showBusy(currentReview(role.key))
+      return
+    }
+    setImportVisible(false)
+  }
+  const closeResult = () => {
+    setSelected(null)
+  }
+  // 预览快捷填充，仍走原表单校验和原判重函数。
+  const fillExample=({key})=>{
+    simulateFailure.current=key==='timeout'
+    const duplicate=key==='duplicate'
+    form.setFieldsValue({
+      projectName:simulateFailure.current?'光电传感器测试基地':duplicate?mockData.zaitan[1]['项目名称']:'光谷微纳光谱仪中试平台',
+      capitalNature:'内资',sourceRegion:['湖北','武汉'],industryType:'工业',
+      industryCategory:duplicate?['超级计算和人工智能','智能机器人']:['高端装备','其他'],
+      investAmount:duplicate?1.5:simulateFailure.current?7.6:4.2,
+      projectDescription:simulateFailure.current?'建设光电传感器测试基地，开展性能检测及可靠性验证。':duplicate?'拟建设智能巡检机器人生产线及配套测试中心。':'建设微纳光谱仪中试平台，开展仪器研发、试制和检测。'
+    })
+  }
+
+  const formItemLayout = {
+    labelCol: { span: 8 },
+    wrapperCol: { span: 16 },
+  }
+
+  return (
+    <>
+      <PlanReviewStatus task={task} onOpen={openJob}/>
+      {nextAction && task?.state==='done' && <Modal open title={task.kind==='file'?'上次导入已完成':'上次判重已完成'} width={464}
+        onCancel={()=>setNextAction(null)} footer={<Space>
+          <Button onClick={()=>{setNextAction(null);openJob(task)}}>查看结果</Button>
+          <Button type="primary" onClick={()=>{
+            dismiss(task)
+            setNextAction(null)
+            openEntry(nextAction)
+          }}>完成并继续</Button>
+        </Space>}>
+        {task.kind==='file' ? (
+          <div style={{marginBottom:8}}>
+            <div style={{overflowWrap:'anywhere'}}>「{task.name}」导入完成{task.issue && '，存在异常'}。</div>
+            <div>成功入库 {task.result.summary.success} 条，疑似重复 {task.result.summary.duplicate} 条，跳过 {task.result.summary.skipped} 条。</div>
+          </div>
+        ) : <p style={{overflowWrap:'anywhere'}}>「{task.name}」{reviewLabel(task)}。</p>}
+        <div>点击【完成并继续】，关闭上次结果并{nextAction==='manual'?'新增项目':'继续导入'}。</div>
+      </Modal>}
+      {selected?.state==='failed' && <Modal title="判重失败" open onCancel={closeResult}
+        footer={<div style={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
+          <Button danger type="text" onClick={()=>Modal.confirm({
+            title:'确认放弃本次判重？',
+            content:'「'+selected.name+'」尚未入库。放弃后将清除本次填报内容，无法恢复。',
+            okText:'确认放弃',okButtonProps:{danger:true},cancelText:'取消',
+            onOk:()=>{abandon(selected);closeResult()}
+          })}>放弃本次判重</Button>
+          <Space>
+          <Button onClick={closeResult}>稍后重试</Button>
+          <Button type="primary" onClick={()=>{
+            if(submitPlan(selected.values,selected.rows,selected.owner,role.key,selected)) {
+              closeResult()
+            }
+          }}>重新判重</Button>
+        </Space></div>}>
+        <p>「{selected.name}」判重超时，项目尚未入库。填报内容已保留，可以直接重试。</p>
+      </Modal>}
+      {selected?.kind==='manual' && selected.state!=='failed' && (
+        <Modal title="新增谋划项目" open width={480} onCancel={closeResult}
+          footer={<Space>
+            {selected.item && <Button onClick={()=>{ closeResult();handleViewDetail(selected.item) }}>查看项目详情</Button>}
+            <Button type="primary" onClick={()=>{if(selected.item)dismiss(selected);closeResult()}}>{selected.item?'完成':'收起'}</Button>
+          </Space>}>
+          <Space style={{fontSize:16,fontWeight:600}}>
+            {selected.item?<CheckCircleFilled style={{color:'#52c41a'}}/>:selected.state==='confirm'?<ExclamationCircleOutlined style={{color:'#fa8c16'}}/>:<LoadingOutlined style={{color:'#1677ff'}}/>}
+            {selected.item?'判重完成，项目已入库':reviewLabel(selected)}
+          </Space>
+          <p style={{margin:'12px 0 6px'}}>{selected.name}</p>
+          <div style={{color:'#666'}}>{selected.item?'区级项目编码：'+selected.item.districtProjectCode:selected.state==='confirm'?'请核实是否为同一项目。':'收起窗口后可以继续操作，结果将在页面顶部显示。'}</div>
+          {selected.state==='confirm' && <Button type="link" style={{paddingLeft:0}} onClick={()=>{setSelected(null);openJob(selected)}}>判重完成，查看预警</Button>}
+        </Modal>
+      )}
+      <Modal
+        title="新增谋划项目"
+        open={addModalVisible}
+        onOk={handleAddOk}
+        onCancel={() => { setAddModalVisible(false); form.resetFields() }}
+        footer={(_, {CancelBtn,OkBtn})=><>
+          {!editing && <Dropdown trigger={['click']} menu={{onClick:fillExample,items:[
+            {key:'duplicate',label:'疑似重复 · 智能巡检机器人'},
+            {key:'clean',label:'无重复 · 光谱仪中试平台'},
+            {key:'timeout',label:'模拟判重超时 · 可重试'}
+          ]}}><Button type="link" style={{float:'left',paddingLeft:0}}>填入示例 <DownOutlined/></Button></Dropdown>}
+          <CancelBtn/><OkBtn/>
+        </>}
+        confirmLoading={addLoading}
+        okText="确定"
+        cancelText="取消"
+        width={960}
+        destroyOnClose
+        bodyStyle={{ padding: '24px', maxHeight: '70vh', overflowY: 'auto' }}
+      >
+        <Form form={form} {...formItemLayout} layout="horizontal" requiredMark={true} colon={false}>
+          {/* L4 弱提示：不阻断，可展开冲突项目列表（名称/阶段/链接） */}
+          {l4Hits.length > 0 && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message="检测到与库中项目存在弱相似信号，建议核实是否重复"
+              action={
+                <Button type="link" size="small" onClick={() => setL4Expanded(!l4Expanded)}>
+                  {l4Expanded ? '收起' : '展开冲突项目'}
+                </Button>
+              }
+              description={l4Expanded ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  {l4Hits.map((h, i) => (
+                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <a onClick={() => { setAddModalVisible(false); setWarning(null); navigate(`/project/${h.target.stage === '在谈' ? 'zaitan' : 'mouhua'}/detail/${h.target.key}`) }}>
+                        {h.target.projectName}
+                      </a>
+                      <Tag bordered={false}>{h.target.stageLabel}</Tag>
+                      <span style={{ color: '#8c8c8c', fontSize: 12 }}>{h.reason}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : undefined}
+            />
+          )}
+          <Row gutter={24}>
+            <Col span={12}>
+              <Form.Item label="项目名称" name="projectName" rules={[{ required: true, message: '请输入项目名称' }, { max: 40, message: '项目名称不超过40个字符' }]}>
+                <Input placeholder="请输入项目名称" maxLength={40} />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="内外资" name="capitalNature" rules={[{ required: true, message: '请选择内外资' }]}>
+                <Select placeholder="请选择内外资" onChange={() => form.setFieldValue('sourceRegion', undefined)}>
+                  {CAPITAL_NATURE_OPTIONS.map(o => <Option key={o} value={o}>{o}</Option>)}
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="来源地" name="sourceRegion" rules={[{ required: true, message: '请选择来源地' }]}>
+                <Cascader
+                  options={capitalNature === '外资' ? FOREIGN_COUNTRY_OPTIONS : capitalNature === '内资' ? DOMESTIC_REGION_OPTIONS : []}
+                  placeholder={capitalNature === '外资' ? '请选择国家' : capitalNature === '内资' ? '请选择省份/城市' : '请先选择内外资'}
+                  expandTrigger="hover"
+                  showSearch
+                  disabled={!capitalNature}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="产业类别" name="industryType" rules={[{ required: true, message: '请选择产业类别' }]}>
+                <Select placeholder="请选择产业类别">
+                  {INDUSTRY_TYPE_OPTIONS.map(o => <Option key={o} value={o}>{o}</Option>)}
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="行业类别" name="industryCategory" rules={[{ required: true, message: '请选择行业类别' }]}>
+                <Cascader
+                  options={INDUSTRY_CASCADER_OPTIONS}
+                  placeholder="请选择行业类别（门类/大类）"
+                  expandTrigger="hover"
+                  showSearch
+                />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item label="计划投资总额(亿元)" name="investAmount" rules={[{ required: true, message: '请输入计划投资总额' }, { type: 'number', min: 0.01, message: '计划投资总额需大于0' }]}>
+                <InputNumber rootClassName="investment-amount-group" style={{ width: '100%' }} placeholder="请输入" min={0} precision={2} addonAfter="亿元" />
+              </Form.Item>
+            </Col>
+            <ProjectUnitFields />
+            <Col span={24}>
+              <Form.Item label="项目简介" name="projectDescription" labelCol={{ span: 4 }} wrapperCol={{ span: 20 }} rules={[{ required: true, message: '请输入项目简介' }, { max: 999, message: '项目简介不超过999个字符' }]}>
+                <TextArea rows={4} placeholder="请输入项目简介，最多999字" maxLength={999} showCount />
+              </Form.Item>
+            </Col>
+          </Row>
+        </Form>
+      </Modal>
+      {/* 批量导入（谋划）：三步演示导入，冲突行转入判重池（Yanpan 消费），无冲突行置顶入库 */}
+      <ImportModal
+        open={importVisible || selected?.kind==='file'}
+        planJob={selected?.kind==='file'?selected:null}
+        onPlanFile={handleFile}
+        onPlanDone={()=>{dismiss(selected);closeResult()}}
+        stage="mouhua"
+        stageLabel="谋划"
+        onCancel={() => { setImportVisible(false);closeResult() }}
+      />
+
+      {/* 实时判重预警弹窗（L1 阻断 / L2·L3 二选一） */}
+      <DuplicateWarningModal
+        open={!!warning}
+        hits={warning?.hits || []}
+        contextTitle="新增谋划项目"
+        onReturn={()=>editJob(warning)}
+        onDismiss={()=>setWarning(null)}
+        onForce={()=>{savePlan(warning);setWarning(null)}}
+        onCloseAll={()=>setWarning(null)}
+      />
+    </>
+  )
+}
+
+export default function Mouhua() {
+  const navigate = useNavigate()
+  const { planReview } = useOutletContext()
+  const [progressForm] = Form.useForm()
+  const tasks=usePlanReviews()
   const extraDataList=useMemo(()=>[...plans.values()].filter(row=>row.key.startsWith('mouhua-new-')).reverse(),[tasks])
   const [progressModalVisible, setProgressModalVisible] = useState(false)
   const [progressLoading, setProgressLoading] = useState(false)
@@ -510,14 +800,7 @@ export default function Mouhua() {
   const [tuikuVisible, setTuikuVisible] = useState(false)
   const [tuikuRecord, setTuikuRecord] = useState(null)
   const [tuikuReason, setTuikuReason] = useState('')
-  // ===== 批量导入（谋划）=====
-  const [importVisible, setImportVisible] = useState(false)
   const imported = useImported()
-  const [l4Hits, setL4Hits] = useState([])
-  const [l4Expanded, setL4Expanded] = useState(false)
-  const l4AckRef = useRef(false) // L4 提示后放行：再次提交直接保存
-  const capitalNature = Form.useWatch('capitalNature', form)
-
   const handleViewDetail = (record) => {
     navigate(`/project/mouhua/detail/${record.key}`)
   }
@@ -684,27 +967,6 @@ export default function Mouhua() {
     ownerFilter,
   ]
 
-  const handleAdd = () => {
-    simulateFailure.current=false
-    setEditing(null)
-    form.resetFields()
-    setL4Hits([])
-    setL4Expanded(false)
-    l4AckRef.current = false
-    setAddModalVisible(true)
-  }
-
-  const openEntry = kind => {
-    if(kind==='manual') handleAdd()
-    else setImportVisible(true)
-  }
-  const requestEntry = kind => {
-    const active=currentReview(role.key)
-    if(!active) return openEntry(kind)
-    if(active.state==='done') return setNextAction(kind)
-    showBusy(active)
-  }
-
   const handleProgressOk = async () => {
     try {
       await progressForm.validateFields()
@@ -729,123 +991,8 @@ export default function Mouhua() {
     message.success('该项目已从谋划列表移至在谈列表')
   }
 
-  const editJob = job => {
-    simulateFailure.current=false
-    setWarning(null)
-    setEditing(job)
-    form.resetFields()
-    form.setFieldsValue(job.values)
-    const weak=job.hits.every(h=>h.level==='L4')
-    setL4Hits(weak?job.hits:[])
-    l4AckRef.current=weak
-    setL4Expanded(false)
-    setAddModalVisible(true)
-  }
-  const openJob = job => {
-    message.destroy('plan-busy')
-    if(job.state==='confirm') {
-      if(job.hits.every(h=>h.level==='L4')) editJob(job)
-      else setWarning(job)
-      return
-    }
-    setSelected(job)
-  }
-  const handleAddOk = async () => {
-    if(addLoading) return
-    setAddLoading(true)
-    try {
-      const values=await form.validateFields()
-      if (editing && l4AckRef.current && JSON.stringify(values)===JSON.stringify(editing.values)) {
-        savePlan(editing)
-      } else if(!submitPlan(values,dataList,creatorOwner(),role.key,editing,simulateFailure.current)) {
-        showBusy(currentReview(role.key))
-        return
-      }
-      setAddModalVisible(false)
-      setEditing(null)
-      form.resetFields()
-    } catch(err) {
-      if(!err.errorFields) message.error('提交失败，填报内容已保留，请重试')
-    } finally {
-      setAddLoading(false)
-    }
-  }
-  const handleFile = (name,allSuccess=false) => {
-    if(!submitFile(name,role,allSuccess)) {
-      showBusy(currentReview(role.key))
-      return
-    }
-    setImportVisible(false)
-  }
-  const closeResult = () => {
-    setSelected(null)
-  }
-  // 预览快捷填充，仍走原表单校验和原判重函数。
-  const fillExample=({key})=>{
-    simulateFailure.current=key==='timeout'
-    const duplicate=key==='duplicate'
-    form.setFieldsValue({
-      projectName:simulateFailure.current?'光电传感器测试基地':duplicate?mockData.zaitan[1]['项目名称']:'光谷微纳光谱仪中试平台',
-      capitalNature:'内资',sourceRegion:['湖北','武汉'],industryType:'工业',
-      industryCategory:duplicate?['超级计算和人工智能','智能机器人']:['高端装备','其他'],
-      investAmount:duplicate?1.5:simulateFailure.current?7.6:4.2,
-      projectDescription:simulateFailure.current?'建设光电传感器测试基地，开展性能检测及可靠性验证。':duplicate?'拟建设智能巡检机器人生产线及配套测试中心。':'建设微纳光谱仪中试平台，开展仪器研发、试制和检测。'
-    })
-  }
-
-  const formItemLayout = {
-    labelCol: { span: 8 },
-    wrapperCol: { span: 16 },
-  }
-
   return (
     <>
-      <PlanReviewStatus task={task} onOpen={openJob}/>
-      {nextAction && task?.state==='done' && <Modal open title="上次研判已完成" width={464}
-        onCancel={()=>setNextAction(null)} footer={<Space>
-          <Button onClick={()=>{setNextAction(null);openJob(task)}}>查看结果</Button>
-          <Button type="primary" onClick={()=>{
-            dismiss(task)
-            setNextAction(null)
-            openEntry(nextAction)
-          }}>完成并继续</Button>
-        </Space>}>
-        <p style={{overflowWrap:'anywhere'}}>「{task.name}」{reviewLabel(task)}。</p>
-        <div>点击【完成并继续】，关闭上次结果并{nextAction==='manual'?'新增项目':'继续导入'}。</div>
-      </Modal>}
-      {selected?.state==='failed' && <Modal title="研判失败" open onCancel={closeResult}
-        footer={<div style={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
-          <Button danger type="text" onClick={()=>Modal.confirm({
-            title:'确认放弃本次研判？',
-            content:'「'+selected.name+'」尚未入库。放弃后将清除本次填报内容，无法恢复。',
-            okText:'确认放弃',okButtonProps:{danger:true},cancelText:'取消',
-            onOk:()=>{abandon(selected);closeResult()}
-          })}>放弃本次研判</Button>
-          <Space>
-          <Button onClick={closeResult}>稍后重试</Button>
-          <Button type="primary" onClick={()=>{
-            if(submitPlan(selected.values,dataList,selected.owner,role.key,selected)) {
-              closeResult()
-            }
-          }}>重新研判</Button>
-        </Space></div>}>
-        <p>「{selected.name}」研判超时，项目尚未入库。填报内容已保留，可以直接重试。</p>
-      </Modal>}
-      {selected?.kind==='manual' && selected.state!=='failed' && (
-        <Modal title="新增谋划项目" open width={480} onCancel={closeResult}
-          footer={<Space>
-            {selected.item && <Button onClick={()=>{ closeResult();handleViewDetail(selected.item) }}>查看项目详情</Button>}
-            <Button type="primary" onClick={()=>{if(selected.item)dismiss(selected);closeResult()}}>{selected.item?'完成':'收起'}</Button>
-          </Space>}>
-          <Space style={{fontSize:16,fontWeight:600}}>
-            {selected.item?<CheckCircleFilled style={{color:'#52c41a'}}/>:selected.state==='confirm'?<ExclamationCircleOutlined style={{color:'#fa8c16'}}/>:<LoadingOutlined style={{color:'#1677ff'}}/>}
-            {selected.item?'研判完成，项目已入库':selected.state==='confirm'?'研判完成，待确认':'正在研判'}
-          </Space>
-          <p style={{margin:'12px 0 6px'}}>{selected.name}</p>
-          <div style={{color:'#666'}}>{selected.item?'区级项目编码：'+selected.item.districtProjectCode:selected.state==='confirm'?'请核实是否为同一项目。':'收起窗口后可以继续操作，结果将在页面顶部显示。'}</div>
-          {selected.state==='confirm' && <Button type="link" style={{paddingLeft:0}} onClick={()=>{setSelected(null);openJob(selected)}}>研判完成，查看预警</Button>}
-        </Modal>
-      )}
       <GenericProjectList
         stage="mouhua"
         title="项目谋划"
@@ -858,113 +1005,10 @@ export default function Mouhua() {
         scrollX={1630}
         canAdd={true}
         canImport={true}
-        onAdd={()=>requestEntry('manual')}
-        onImport={()=>requestEntry('file')}
+        onAdd={() => planReview.current.requestEntry('manual', dataList)}
+        onImport={() => planReview.current.requestEntry('file', dataList)}
         hiddenFilters={['acceptStatus', 'auditStatus', 'warnStatus', 'enterpriseNature']}
       />
-      <Modal
-        title="新增谋划项目"
-        open={addModalVisible}
-        onOk={handleAddOk}
-        onCancel={() => { setAddModalVisible(false); form.resetFields() }}
-        footer={(_, {CancelBtn,OkBtn})=><>
-          {!editing && <Dropdown trigger={['click']} menu={{onClick:fillExample,items:[
-            {key:'duplicate',label:'疑似重复 · 智能巡检机器人'},
-            {key:'clean',label:'无重复 · 光谱仪中试平台'},
-            {key:'timeout',label:'模拟研判超时 · 可重试'}
-          ]}}><Button type="link" style={{float:'left',paddingLeft:0}}>填入示例 <DownOutlined/></Button></Dropdown>}
-          <CancelBtn/><OkBtn/>
-        </>}
-        confirmLoading={addLoading}
-        okText="确定"
-        cancelText="取消"
-        width={960}
-        destroyOnClose
-        bodyStyle={{ padding: '24px', maxHeight: '70vh', overflowY: 'auto' }}
-      >
-        <Form form={form} {...formItemLayout} layout="horizontal" requiredMark={true} colon={false}>
-          {/* L4 弱提示：不阻断，可展开冲突项目列表（名称/阶段/链接） */}
-          {l4Hits.length > 0 && (
-            <Alert
-              type="info"
-              showIcon
-              style={{ marginBottom: 16 }}
-              message="检测到与库中项目存在弱相似信号，建议核实是否重复"
-              action={
-                <Button type="link" size="small" onClick={() => setL4Expanded(!l4Expanded)}>
-                  {l4Expanded ? '收起' : '展开冲突项目'}
-                </Button>
-              }
-              description={l4Expanded ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  {l4Hits.map((h, i) => (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <a onClick={() => { setAddModalVisible(false); setWarning(null); navigate(`/project/${h.target.stage === '在谈' ? 'zaitan' : 'mouhua'}/detail/${h.target.key}`) }}>
-                        {h.target.projectName}
-                      </a>
-                      <Tag bordered={false}>{h.target.stageLabel}</Tag>
-                      <span style={{ color: '#8c8c8c', fontSize: 12 }}>{h.reason}</span>
-                    </div>
-                  ))}
-                </div>
-              ) : undefined}
-            />
-          )}
-          <Row gutter={24}>
-            <Col span={12}>
-              <Form.Item label="项目名称" name="projectName" rules={[{ required: true, message: '请输入项目名称' }, { max: 40, message: '项目名称不超过40个字符' }]}>
-                <Input placeholder="请输入项目名称" maxLength={40} />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="内外资" name="capitalNature" rules={[{ required: true, message: '请选择内外资' }]}>
-                <Select placeholder="请选择内外资" onChange={() => form.setFieldValue('sourceRegion', undefined)}>
-                  {CAPITAL_NATURE_OPTIONS.map(o => <Option key={o} value={o}>{o}</Option>)}
-                </Select>
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="来源地" name="sourceRegion" rules={[{ required: true, message: '请选择来源地' }]}>
-                <Cascader
-                  options={capitalNature === '外资' ? FOREIGN_COUNTRY_OPTIONS : capitalNature === '内资' ? DOMESTIC_REGION_OPTIONS : []}
-                  placeholder={capitalNature === '外资' ? '请选择国家' : capitalNature === '内资' ? '请选择省份/城市' : '请先选择内外资'}
-                  expandTrigger="hover"
-                  showSearch
-                  disabled={!capitalNature}
-                />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="产业类别" name="industryType" rules={[{ required: true, message: '请选择产业类别' }]}>
-                <Select placeholder="请选择产业类别">
-                  {INDUSTRY_TYPE_OPTIONS.map(o => <Option key={o} value={o}>{o}</Option>)}
-                </Select>
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="行业类别" name="industryCategory" rules={[{ required: true, message: '请选择行业类别' }]}>
-                <Cascader
-                  options={INDUSTRY_CASCADER_OPTIONS}
-                  placeholder="请选择行业类别（门类/大类）"
-                  expandTrigger="hover"
-                  showSearch
-                />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item label="计划投资总额(亿元)" name="investAmount" rules={[{ required: true, message: '请输入计划投资总额' }, { type: 'number', min: 0.01, message: '计划投资总额需大于0' }]}>
-                <InputNumber rootClassName="investment-amount-group" style={{ width: '100%' }} placeholder="请输入" min={0} precision={2} addonAfter="亿元" />
-              </Form.Item>
-            </Col>
-            <ProjectUnitFields />
-            <Col span={24}>
-              <Form.Item label="项目简介" name="projectDescription" labelCol={{ span: 4 }} wrapperCol={{ span: 20 }} rules={[{ required: true, message: '请输入项目简介' }, { max: 999, message: '项目简介不超过999个字符' }]}>
-                <TextArea rows={4} placeholder="请输入项目简介，最多999字" maxLength={999} showCount />
-              </Form.Item>
-            </Col>
-          </Row>
-        </Form>
-      </Modal>
       <Modal
         title={`进展汇报 - ${currentProgressProject?.projectName || ''}`}
         open={progressModalVisible}
@@ -991,28 +1035,6 @@ export default function Mouhua() {
         onCancel={() => setTransferModalVisible(false)}
         onOk={handleTransferOk}
         projectData={currentTransferProject}
-      />
-
-      {/* 批量导入（谋划）：三步演示导入，冲突行转入研判池（Yanpan 消费），无冲突行置顶入库 */}
-      <ImportModal
-        open={importVisible || selected?.kind==='file'}
-        planJob={selected?.kind==='file'?selected:null}
-        onPlanFile={handleFile}
-        onPlanDone={()=>{dismiss(selected);closeResult()}}
-        stage="mouhua"
-        stageLabel="谋划"
-        onCancel={() => { setImportVisible(false);closeResult() }}
-      />
-
-      {/* 实时判重预警弹窗（L1 阻断 / L2·L3 二选一） */}
-      <DuplicateWarningModal
-        open={!!warning}
-        hits={warning?.hits || []}
-        contextTitle="新增谋划项目"
-        onReturn={()=>editJob(warning)}
-        onDismiss={()=>setWarning(null)}
-        onForce={()=>{savePlan(warning);setWarning(null)}}
-        onCloseAll={()=>setWarning(null)}
       />
 
       {/* 退库确认弹窗 */}

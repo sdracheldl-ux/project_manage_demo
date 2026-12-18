@@ -1,4 +1,4 @@
-#plan-review-slot { flex:1; min-width:0; container-type:inline-size }
+#plan-review-slot { flex:1; min-width:164px; container-type:inline-size }
 .plan-statuses,.plan-single { display:flex; align-items:center }
 .plan-statuses { justify-content:flex-end; margin:0 22px; line-height:normal }
 .plan-single { position:relative; background:#e6f4ff; border-radius:7px; --icon:#1677ff }
@@ -22,7 +22,13 @@ button.plan-hide:hover { color:#1677ff }
 @container (max-width:410px) {
   .plan-statuses { margin:0 9px }
   button.plan-status { gap:5px; padding:5px 7px; font-size:12px }
-  .plan-status .plan-link { display:none }
+  .plan-status:not([data-import-result]) .plan-link { display:none }
+}
+@container (max-width:310px) {
+  .plan-status[data-import-result] .plan-kind { display:none }
+}
+@container (max-width:205px) {
+  .plan-status[data-import-result] { flex-wrap:wrap; justify-content:center; gap:0 4px; padding:2px 4px }
 }
 @container (max-width:245px) {
   .plan-status .plan-kind { display:none }

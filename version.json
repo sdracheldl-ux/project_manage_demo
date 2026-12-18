@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.17-a78ca63",
-  "source_commit": "a78ca63",
-  "release_date": "2026-12-17",
+  "version": "2026.12.18-417fcff",
+  "source_commit": "417fcff",
+  "release_date": "2026-12-18",
   "entrypoints": {
     "web": "#/dashboard/project",
     "h5": "#/h5/dashboard"
